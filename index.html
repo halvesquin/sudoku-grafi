@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku por coloração de grafos</title>
+<meta name="claude:search" content="Gerador e resolvedor de Sudoku que trata o tabuleiro como um grafo de 81 vértices e 810 arestas e o resolve por coloração com o algoritmo DSatur com backtracking e reinícios. A pessoa escolhe de 17 a 81 pistas, gera tabuleiros, assiste à coloração num player com sons, explora o grafo desenhado em SVG, verifica unicidade, resolve à mão e compara algoritmos. Num arquivo só, em HTML, CSS e JavaScript puro, com dados conferidos por um programa em Python.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'%3E%3Crect width='1' height='1' fill='%23e4572e'/%3E%3Crect x='1' width='1' height='1' fill='%23f2a541'/%3E%3Crect x='2' width='1' height='1' fill='%239bc53d'/%3E%3Crect y='1' width='1' height='1' fill='%232a9d8f'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%233a86ff'/%3E%3Crect x='2' y='1' width='1' height='1' fill='%237b4fbf'/%3E%3Crect y='2' width='1' height='1' fill='%23f06292'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%238d6e4f'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%235c6b80'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE ferramenta de estudo: clara, precisa, sem enfeite
+   IDEA cartela de pigmentos de um fabricante de tintas: 9 tintas numeradas; colorir o grafo é pintar a cartela
+   PICTURE o tabuleiro 9x9 grande no centro, com o player da coloração embaixo; na aba Grafo, o grafo em SVG
+   COLOUR branco / noite #0e1220, tinta #151a26, as 9 tintas como únicas cores fortes; mostrador escuro
+   TYPE Archivo larga e pesada nos títulos e números, Archivo normal no texto
+   LAYOUT laptop: barra de título, controles à esquerda, palco no centro, registro à direita; celular: título, palco, controles, registro */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1220);--ink:light-dark(#151a26,#eef1f7);--muted:light-dark(#596173,#a3abbd);--line:light-dark(#d6dbe4,#2b3247);--surface:light-dark(#f3f5f9,#161c2e);--pista:light-dark(#e6e9f0,#252c42);--achado:light-dark(#1f5fd1,#82b1ff);--manual:light-dark(#7a3fc4,#c9a8ff);--erro:light-dark(#c62828,#ff7070);--erro-fundo:light-dark(#fde3e3,#4a1c24);--ok:light-dark(#1b7a43,#6fdc9b);--vizinho:light-dark(rgba(31,95,209,.10),rgba(130,177,255,.13));--foco:light-dark(#1f5fd1,#82b1ff);--aresta:light-dark(rgba(21,26,38,.08),rgba(238,241,247,.07));--vazio-no:light-dark(#e6e9f0,#2b3247);--mostrador:light-dark(#151a26,#1b2236);
+--c1:#e4572e;--t1:#fff;--c2:#f2a541;--t2:#151a26;--c3:#9bc53d;--t3:#151a26;--c4:#2a9d8f;--t4:#fff;--c5:#3a86ff;--t5:#fff;--c6:#7b4fbf;--t6:#fff;--c7:#f06292;--t7:#151a26;--c8:#8d6e4f;--t8:#fff;--c9:#5c6b80;--t9:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Archivo",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr) 290px;grid-template-areas:"topo topo topo" "lado palco reg" "rod rod rod";gap:14px;max-width:1500px;margin:0 auto;padding:14px 16px 20px;align-items:start}
+@media (max-width:1200px){.app{grid-template-columns:300px minmax(0,1fr);grid-template-areas:"topo topo" "lado palco" "reg reg" "rod rod"}}
+@media (max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"topo" "palco" "lado" "reg" "rod"}}
+.caixa{border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.topo{grid-area:topo;display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;padding:12px 16px}
+.marca{display:flex;align-items:center;gap:12px;margin-right:auto}
+.marca svg{width:38px;height:38px;flex:none;border-radius:6px}
+.marca h1{font-size:clamp(22px,2.6vw,30px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:110%}
+.marca p{font-size:14px;color:var(--muted);margin-top:2px}
+.estado{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);white-space:nowrap}
+.ponto{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.ponto.on{background:var(--ok)}.ponto.vai{background:#f2a541;animation:pisca 1s ease-in-out infinite}.ponto.mal{background:var(--erro)}
+@keyframes pisca{50%{opacity:.35}}
+.selo-py{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap}
+.selo-py b{color:var(--ok)}.selo-py.mal b{color:var(--erro)}
+.bt{min-height:42px;padding:6px 14px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.2}
+.bt:hover:not(:disabled){background:var(--surface)}
+.bt.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bt.pri:hover:not(:disabled){background:var(--ink);opacity:.9}
+.bt[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bt:disabled{opacity:.45;cursor:not-allowed}
+kbd{font:600 12px "Archivo",sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--muted);white-space:nowrap}
+.bt.pri kbd,.bt[aria-pressed=true] kbd{border-color:color-mix(in srgb,var(--bg) 45%,transparent);color:color-mix(in srgb,var(--bg) 75%,transparent)}
+</style>
+<header class="topo caixa">
+  <div class="marca">
+    <svg viewBox="0 0 3 3" aria-hidden="true"><rect width="1" height="1" fill="#e4572e"/><rect x="1" width="1" height="1" fill="#f2a541"/><rect x="2" width="1" height="1" fill="#9bc53d"/><rect y="1" width="1" height="1" fill="#2a9d8f"/><rect x="1" y="1" width="1" height="1" fill="#3a86ff"/><rect x="2" y="1" width="1" height="1" fill="#7b4fbf"/><rect y="2" width="1" height="1" fill="#f06292"/><rect x="1" y="2" width="1" height="1" fill="#8d6e4f"/><rect x="2" y="2" width="1" height="1" fill="#5c6b80"/></svg>
+    <div>
+      <h1>Sudoku por coloração de grafos</h1>
+      <p>Cada célula é um vértice e cada número é uma cor. Resolver é pintar o grafo sem dois vizinhos da mesma cor.</p>
+    </div>
+  </div>
+  <span class="selo-py" id="selo-py" title="O JavaScript desta página refaz os casos gerados pelo sudoku_grafos.py e compara os números"><span>Conferido com o Python</span><b id="selo-py-txt">…</b></span>
+  <span class="estado"><i class="ponto on" id="ponto"></i><span id="estado-txt">Pronto</span></span>
+  <button class="bt" id="bt-som" aria-pressed="true">Som <kbd>M</kbd></button>
+</header>
+
+<style>
+.lado{grid-area:lado;display:grid;gap:14px}
+.mostrador{background:var(--mostrador);color:#f4f6fa;border-color:transparent;padding:16px}
+.mostrador h2{font-size:14px;font-weight:600;color:#9aa3b5;margin-bottom:10px}
+.numeros{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin:0}
+.numeros div{display:grid;grid-template-rows:auto 1fr}
+.numeros dt{font-size:13px;color:#9aa3b5}
+.numeros dd{margin:0;font-size:clamp(22px,2.4vw,28px);line-height:1.1;font-weight:800;font-stretch:110%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mostrador .det{margin-top:10px;font-size:13px;color:#9aa3b5}
+.selo{margin-top:10px;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:flex-start}
+.selo:empty{display:none}
+.selo.ok{color:#7ee2a6}.selo.mal{color:#ff9a9a}
+.etapa{padding:16px}
+.etapa h2{font-size:16px;font-weight:700;display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.etapa h2 b{width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-size:13px;font-weight:800}
+.pistas{display:grid;grid-template-columns:42px minmax(0,80px) 42px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:8px}
+.pistas button{height:42px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:22px;font-weight:700;cursor:pointer}
+.pistas input{height:42px;width:100%;text-align:center;font-size:22px;font-weight:800;font-stretch:110%;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+.pistas span{font-size:13px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--ink);min-height:34px;margin:0}
+.grade2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grade3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nota{font-size:14px;color:var(--muted);margin-top:10px}
+.msg{font-size:15px;font-weight:600;margin-top:10px}
+.msg:empty{display:none}
+.msg.ok{color:var(--ok)}.msg.mal{color:var(--erro)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:none;min-height:38px;padding:0 13px;cursor:pointer;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.check{display:flex;gap:8px;align-items:center;font-size:15px;min-height:38px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--ink)}
+</style>
+<aside class="lado" aria-label="Controles">
+  <section class="mostrador caixa" aria-label="Resultado">
+    <h2>Resultado da última resolução</h2>
+    <dl class="numeros">
+      <div><dt>Tempo do algoritmo</dt><dd id="m-tempo">–</dd></div>
+      <div><dt>Tentativas</dt><dd id="m-tent">–</dd></div>
+      <div><dt>Retrocessos</dt><dd id="m-retro">–</dd></div>
+      <div><dt>Reinícios</dt><dd id="m-rein">–</dd></div>
+    </dl>
+    <p class="det" id="m-det">Medido no navegador, sem contar o desenho da tela.</p>
+    <p class="selo" id="m-selo" role="status"></p>
+  </section>
+
+  <section class="etapa caixa">
+    <h2><b>1</b>Gerar</h2>
+    <div class="pistas">
+      <button id="menos" aria-label="Uma pista a menos">−</button>
+      <input type="number" id="pistas" min="17" max="81" value="30" aria-label="Quantidade de pistas">
+      <button id="mais" aria-label="Uma pista a mais">+</button>
+      <span>pistas (17 a 81)</span>
+    </div>
+    <input type="range" id="pistas-faixa" min="17" max="81" value="30" aria-label="Quantidade de pistas, controle deslizante">
+    <div class="grade2" style="margin-top:10px">
+      <button class="bt pri" id="gerar">Gerar <kbd>G</kbd></button>
+      <button class="bt" id="exemplo">Exemplo <kbd>E</kbd></button>
+    </div>
+    <p class="nota" id="info-tab"></p>
+  </section>
+
+  <section class="etapa caixa">
+    <h2><b>2</b>Resolver</h2>
+    <div class="grade3">
+      <button class="bt pri" id="resolver">Resolver</button>
+      <button class="bt" id="animar">Animar</button>
+      <button class="bt" id="limpar">Limpar</button>
+    </div>
+    <p class="nota so-teclado">Atalhos: <kbd>Enter</kbd> resolve, <kbd>Espaço</kbd> anima ou pausa, <kbd>L</kbd> limpa.</p>
+  </section>
+
+  <section class="etapa caixa">
+    <h2><b>3</b>Explorar</h2>
+    <div class="linha">
+      <div class="seg" role="group" aria-label="Exibir como">
+        <button aria-pressed="true" data-modo="numeros">Números</button>
+        <button aria-pressed="false" data-modo="cores">Cores</button>
+      </div>
+      <kbd>C</kbd>
+    </div>
+    <label class="check"><input type="checkbox" id="ver-sat"> Mostrar a saturação das vazias <kbd>S</kbd></label>
+    <div class="grade2" style="margin-top:6px">
+      <button class="bt" id="unicidade">Unicidade <kbd>U</kbd></button>
+      <button class="bt" id="manual" aria-pressed="false">À mão <kbd>D</kbd></button>
+    </div>
+    <div class="linha" id="trocar-sol" hidden style="margin-top:10px">
+      <div class="seg" role="group" aria-label="Qual solução mostrar">
+        <button aria-pressed="true" data-sol="0">Solução A</button>
+        <button aria-pressed="false" data-sol="1">Solução B</button>
+      </div>
+    </div>
+    <p class="msg" id="msg-extra" role="status"></p>
+    <div class="linha" id="acoes-manual" hidden style="margin-top:10px"><button class="bt pri" id="verificar">Verificar minha solução</button></div>
+    <p class="nota" id="info-vert">Toque numa célula para ver os 20 vizinhos dela.</p>
+  </section>
+</aside>
+
+<style>
+.palco{grid-area:palco;padding:14px 16px 18px}
+.abas{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;margin:-2px 0 16px}
+.abas button{flex:none;border:0;background:none;padding:10px 12px;min-height:44px;cursor:pointer;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.abas button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.vista{display:grid;gap:14px;justify-items:center}
+.vista>*{width:min(100%,600px)}
+.tab{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));border:3px solid var(--ink);border-radius:6px;overflow:hidden;user-select:none;touch-action:manipulation}
+.cel{position:relative;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg);display:grid;place-items:center;font-size:clamp(17px,4.4vw,30px);font-weight:500;font-variant-numeric:tabular-nums;padding:0;cursor:pointer;transition:background-color .15s}
+.cel:nth-child(9n){border-right:0}
+.cel:nth-child(9n+3),.cel:nth-child(9n+6){border-right:2.5px solid var(--ink)}
+.cel:nth-child(n+19):nth-child(-n+27),.cel:nth-child(n+46):nth-child(-n+54){border-bottom:2.5px solid var(--ink)}
+.cel:nth-child(n+73){border-bottom:0}
+.cel.pista{background:var(--pista);font-weight:800}
+.cel.alg{color:var(--achado)}
+.cel.man{color:var(--manual);font-weight:600}
+.cel.viz{background-image:linear-gradient(var(--vizinho),var(--vizinho))}
+.cel.sel{box-shadow:inset 0 0 0 3px var(--foco);z-index:1}
+.cel.atual{box-shadow:inset 0 0 0 4px var(--ink);z-index:2;animation:pulso .45s ease-out}
+.cel.conf{background:var(--erro-fundo);color:var(--erro)}
+.cel.beco{background:var(--erro-fundo);box-shadow:inset 0 0 0 4px var(--erro)}
+.cel.dif::after{content:"";position:absolute;inset:4px;border:2px dashed var(--ink);border-radius:4px;pointer-events:none}
+.cel .sat{position:absolute;top:2px;left:4px;font-size:11px;font-weight:600;color:var(--muted);line-height:1}
+@keyframes pulso{from{box-shadow:inset 0 0 0 9px var(--ink)}}
+.tab.cores .cel[data-cor]{color:var(--tc);background:var(--cc)}
+.tab.cores .cel.pista[data-cor]{box-shadow:inset 0 0 0 3px var(--bg),inset 0 0 0 5px var(--ink)}
+.tab.cores .cel.sel[data-cor]{box-shadow:inset 0 0 0 4px var(--foco)}
+.tab.cores .cel.atual[data-cor]{box-shadow:inset 0 0 0 4px var(--ink),inset 0 0 0 6px var(--bg)}
+.tab.cores .cel.conf[data-cor]{box-shadow:inset 0 0 0 4px var(--erro)}
+.teclado{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.teclado button{min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-weight:700;font-size:20px;cursor:pointer}
+.modo-cores .teclado button[data-n]:not([data-n="0"]){background:var(--cc);color:var(--tc);border-color:transparent}
+.player{display:grid;gap:8px}
+.ctl{display:grid;grid-template-columns:repeat(2,40px) 52px repeat(2,40px) minmax(0,1fr) auto;gap:6px;align-items:center}
+.ctl button{height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);display:grid;place-items:center;cursor:pointer;padding:0}
+.ctl button:hover:not(:disabled){background:var(--surface)}
+.ctl button:disabled{opacity:.4;cursor:not-allowed}
+.ctl .tocar{height:52px;border-radius:50%;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctl .tocar:hover:not(:disabled){background:var(--ink);opacity:.88}
+.ctl svg{width:18px;height:18px;fill:currentColor}
+.ctl .tocar svg{width:22px;height:22px}
+.ctl select{height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 6px;font-size:14px}
+@media (max-width:480px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr)) 52px repeat(2,minmax(0,1fr))}.ctl input{grid-column:1/-2;grid-row:2}.ctl select{grid-column:-2/-1;grid-row:2}}
+.contagem{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.narracao{min-height:3.1em;padding:10px 12px;background:var(--surface);border-radius:8px;font-size:15px}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted)}
+.legenda i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+</style>
+<main class="palco caixa" aria-label="Palco">
+  <nav class="abas" role="tablist" aria-label="Seções">
+    <button role="tab" aria-selected="true" data-aba="tabuleiro">Tabuleiro</button>
+    <button role="tab" aria-selected="false" data-aba="grafo">Grafo</button>
+    <button role="tab" aria-selected="false" data-aba="comparacao">Comparação</button>
+    <button role="tab" aria-selected="false" data-aba="sobre">Como funciona</button>
+  </nav>
+
+  <section class="vista" id="v-tabuleiro" aria-label="Tabuleiro">
+    <div class="tab" id="tab" role="grid" aria-label="Tabuleiro de Sudoku 9 por 9"></div>
+    <div class="teclado" id="teclado" hidden aria-label="Teclado numérico"></div>
+    <div class="player" id="player" aria-label="Animação da coloração">
+      <div class="ctl">
+        <button id="p-ini" aria-label="Voltar ao início" disabled><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button id="p-volta" aria-label="Passo anterior" disabled><svg viewBox="0 0 24 24"><path d="M16 5v14L5 12z"/><path d="M18 5h2v14h-2z"/></svg></button>
+        <button class="tocar" id="p-tocar" aria-label="Animar a coloração"><svg viewBox="0 0 24 24" id="p-icone"><path d="M7 4v16l13-8z"/></svg></button>
+        <button id="p-avanca" aria-label="Próximo passo" disabled><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/><path d="M4 5h2v14H4z"/></svg></button>
+        <button id="p-fim" aria-label="Ir para o fim" disabled><svg viewBox="0 0 24 24"><path d="M4 5v14l11-7z"/><path d="M16 5h2v14h-2z"/></svg></button>
+        <input type="range" id="p-linha" min="0" max="0" value="0" aria-label="Linha do tempo da coloração" disabled>
+        <select id="p-vel" aria-label="Velocidade"></select>
+      </div>
+      <p class="contagem" id="p-cont">Toque no botão redondo para ver o DSatur colorir o grafo, passo a passo.</p>
+      <p class="narracao" id="p-narr" aria-live="polite">Cada escolha do algoritmo aparece aqui: qual vértice ele pinta, por quê, e quando precisa voltar atrás. Com o som ligado, cada cor toca uma nota.</p>
+    </div>
+    <div class="legenda">
+      <span><i style="background:var(--pista);border:1px solid var(--line)"></i>Pista (cor fixa)</span>
+      <span><i style="background:var(--achado)"></i>Encontrado pelo algoritmo</span>
+      <span><i style="background:var(--manual)"></i>Digitado por você</span>
+    </div>
+  </section>
+
+<style>
+.grafo{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px;background:var(--bg);touch-action:manipulation}
+.grafo .ar path{fill:none;stroke:var(--aresta);stroke-width:1}
+.grafo .ar path.on{stroke-width:2.6}
+.grafo .ar path.t-linha.on{stroke:#2563eb}.grafo .ar path.t-coluna.on{stroke:#db2777}.grafo .ar path.t-bloco.on{stroke:#059669;stroke-dasharray:6 5}
+.grafo.so .ar path:not(.on){display:none}
+.grafo .no{cursor:pointer}
+.grafo .no circle{fill:var(--vazio-no);stroke:var(--bg);stroke-width:1.5}
+.grafo .no text{font:600 15px "Archivo",system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;fill:var(--muted)}
+.grafo .no.pista circle{stroke:var(--ink);stroke-width:3}
+.grafo .no.pista text{font-weight:800}
+.grafo .no.sel circle,.grafo .no.atual circle{stroke:var(--ink);stroke-width:4.5}
+.grafo .no.viz circle{stroke:var(--foco);stroke-width:2.5}
+.grafo .blocos rect{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:3 5}
+.tipos{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
+.tipos i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:4px;margin-right:6px}
+.tipos .bl i{border-top-style:dashed}
+.fatos{display:grid;grid-template-columns:repeat(auto-fit,minmax(6em,1fr));gap:10px;margin:0}
+.fatos div{display:grid}
+.fatos dt{font-size:13px;color:var(--muted)}
+.fatos dd{margin:0;font-size:22px;font-weight:800;font-stretch:108%}
+</style>
+  <section class="vista" id="v-grafo" hidden aria-label="Grafo">
+    <svg class="grafo" id="grafo" role="img" aria-label="O grafo do Sudoku: 81 vértices na posição das células e 810 arestas"></svg>
+    <div class="tipos">
+      <span style="color:#2563eb"><i></i>mesma linha</span>
+      <span style="color:#db2777"><i></i>mesma coluna</span>
+      <span class="bl" style="color:#059669"><i></i>mesmo bloco</span>
+    </div>
+    <label class="check"><input type="checkbox" id="so-sel"> Mostrar só as arestas do vértice tocado</label>
+    <dl class="fatos">
+      <div><dt>Vértices</dt><dd>81</dd></div>
+      <div><dt>Arestas</dt><dd>810</dd></div>
+      <div><dt>Grau</dt><dd>20</dd></div>
+      <div><dt>Cliques K₉</dt><dd>27</dd></div>
+      <div><dt>Cromático</dt><dd>χ = 9</dd></div>
+    </dl>
+    <p class="nota">Desenhado em SVG. Os vizinhos e as arestas vêm do <code>sudoku_grafos.py</code>, que confere o grafo com o <code>networkx.sudoku_graph()</code>.</p>
+  </section>
+
+<style>
+.texto{max-width:72ch;justify-self:start}
+.texto>*{width:auto}
+.bloco h2{font-size:18px;margin-bottom:8px}
+.bloco p{margin-bottom:10px}
+.bloco+.bloco{border-top:1px solid var(--line);padding-top:18px}
+.tabela{overflow-x:auto;width:100%}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.barras{display:grid;gap:8px;margin-top:12px}
+.barra{display:grid;grid-template-columns:12em minmax(0,1fr) 8em;gap:10px;align-items:center;font-size:14px}
+.barra .tr{height:18px;background:var(--surface);border-radius:4px;overflow:hidden}
+.barra .tr span{display:block;height:100%;background:var(--ink);border-radius:4px}
+.barra b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+@media (max-width:600px){.barra{grid-template-columns:minmax(0,1fr) 7em}.barra .tr{grid-column:1/-1;grid-row:2}table{font-size:13px}th,td{padding:6px 5px}}
+.vista.larga>*{width:100%}
+</style>
+  <section class="vista larga" id="v-comparacao" hidden aria-label="Comparação">
+    <div class="bloco">
+      <h2>Agora, no seu navegador</h2>
+      <div class="linha"><button class="bt pri" id="comparar">Comparar neste tabuleiro</button></div>
+      <p class="nota" id="comp-resumo">Roda o DSatur (com e sem reinícios), o guloso (Welsh–Powell) e o backtracking simples nas mesmas pistas.</p>
+      <div class="tabela"><table id="comp-tab" hidden><thead><tr><th>Algoritmo</th><th>Resultado</th><th class="n">Tempo médio</th><th class="n">Tentativas</th><th class="n">Retrocessos</th></tr></thead><tbody></tbody></table></div>
+      <div class="barras" id="comp-barras"></div>
+    </div>
+    <div class="bloco">
+      <h2>Em lote, no Python</h2>
+      <p class="nota" id="lote-nota"></p>
+      <div class="tabela"><table id="lote-tab"><thead><tr><th>Pistas</th><th>Algoritmo</th><th class="n">Completou</th><th class="n">Mediana de tentativas</th><th class="n">Pior caso</th></tr></thead><tbody></tbody></table></div>
+      <p class="nota" id="cauda-nota"></p>
+    </div>
+  </section>
+
+  <section class="vista larga" id="v-sobre" hidden aria-label="Como funciona">
+    <div class="texto">
+      <div class="bloco">
+        <h2>O modelo</h2>
+        <p>O Sudoku vira um grafo G = (V, E). Os 81 vértices são as células. Duas células são ligadas por uma aresta quando estão na mesma linha, na mesma coluna ou no mesmo bloco 3×3. Cada vértice tem 20 vizinhos (8 da linha, 8 da coluna e 4 a mais do bloco), então o grafo tem 81 × 20 / 2 = 810 arestas.</p>
+        <p>Os números de 1 a 9 são as cores, e as pistas são vértices que já começam coloridos. Resolver o Sudoku é estender essa pré-coloração a uma coloração própria com 9 cores: nenhuma aresta pode ligar duas células da mesma cor. Cada linha, coluna e bloco forma uma clique de 9 vértices (27 cliques K₉), por isso 9 cores são necessárias e suficientes: χ(G) = 9.</p>
+      </div>
+      <div class="bloco">
+        <h2>O algoritmo: DSatur com backtracking</h2>
+        <p>A saturação de um vértice é o número de cores diferentes entre seus vizinhos. Em linguagem de Sudoku, 9 menos a saturação é o número de candidatos da célula.</p>
+        <p>A cada passo, o DSatur escolhe o vértice sem cor de maior saturação, ou seja, a célula mais restrita (empate: a que tem mais vizinhos sem cor). Ele tenta, em ordem, cada cor que nenhum vizinho usa. Quando um vértice fica sem cor possível, é um beco sem saída: o algoritmo desfaz a última escolha e tenta a próxima cor (backtracking).</p>
+        <p>Em cerca de 1% dos tabuleiros com 17 ou 18 pistas, uma escolha ruim no começo faz a busca vagar por centenas de milhares de tentativas. Por isso cada rodada tem um limite (100 tentativas, depois 200, 400 e assim por diante). Se ele estoura, a busca recomeça das pistas com outro desempate. Como o limite sempre cresce, nenhuma solução se perde. A aba Comparação mostra o efeito.</p>
+      </div>
+      <div class="bloco">
+        <h2>Geração e validação</h2>
+        <p>Para gerar, o próprio DSatur colore o grafo vazio sorteando os desempates, o que dá um Sudoku completo. Depois são sorteadas as células que ficam como pistas. Como o tabuleiro nasce de uma solução, ele sempre tem pelo menos uma.</p>
+        <p>Para validar, conferimos as 81 cores, as pistas e as 810 arestas. Com 17 pistas, o mínimo provado em 2012, um tabuleiro sorteado quase sempre tem várias soluções: 17 é necessário para haver solução única, não uma garantia.</p>
+      </div>
+      <div class="bloco">
+        <h2>Python e JavaScript</h2>
+        <p>O <code>sudoku_grafos.py</code> tem o algoritmo em Python. Ele confere o grafo (inclusive com o NetworkX), resolve centenas de tabuleiros, valida cada solução pelas arestas e também pelas regras do Sudoku, e grava os resultados dentro desta página. A página roda o mesmo algoritmo em JavaScript, para responder na hora. Ao abrir, ela refaz os casos de referência do Python e mostra no alto se chegou exatamente aos mesmos números.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<style>
+.reg{grid-area:reg;display:grid;gap:14px}
+.reg .caixa{padding:14px}
+.reg h2{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:10px}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:420px;overflow:auto;font-size:14px}
+.log li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:baseline}
+.log time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.log li.ok span{color:var(--ok)}.log li.mal span{color:var(--erro)}
+.casos{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px;font-variant-numeric:tabular-nums}
+.casos li{display:grid;grid-template-columns:1.2em minmax(0,1fr) auto;gap:6px}
+.casos li b{color:var(--ok)}.casos li.mal b{color:var(--erro)}
+@media (hover:none) and (pointer:coarse){kbd,.so-teclado{display:none!important}}
+.rod{grid-area:rod;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;font-size:13px;color:var(--muted)}
+</style>
+<aside class="reg" aria-label="Registro">
+  <section class="caixa">
+    <h2>Registro</h2>
+    <ol class="log" id="log" aria-live="polite"></ol>
+  </section>
+  <section class="caixa">
+    <h2>Conferência com o Python</h2>
+    <p class="nota" style="margin:0 0 8px" id="conf-nota">Refazendo os casos do sudoku_grafos.py…</p>
+    <ul class="casos" id="casos"></ul>
+  </section>
+</aside>
+
+<footer class="rod caixa"><span class="so-teclado" style="display:contents">
+  <span><kbd>G</kbd> gerar</span><span><kbd>E</kbd> exemplo</span><span><kbd>Enter</kbd> resolver</span><span><kbd>Espaço</kbd> animar/pausar</span><span><kbd>←</kbd><kbd>→</kbd> passo</span><span><kbd>L</kbd> limpar</span><span><kbd>U</kbd> unicidade</span><span><kbd>D</kbd> à mão</span><span><kbd>C</kbd> cores</span><span><kbd>S</kbd> saturação</span><span><kbd>M</kbd> som</span></span>
+  <span style="margin-left:auto">Atividade 4: Sudoku, resolvido por DSatur com backtracking e reinícios</span>
+</footer>
+</div>
+
+<script>
+{
+// =====================================================================
+//  Dados gerados pelo sudoku_grafos.py (não edite à mão: rode o Python)
+// =====================================================================
+const DADOS = /*DADOS_INICIO*/{"grafo":{"vizinhos":[[1,2,3,4,5,6,7,8,9,10,11,18,19,20,27,36,45,54,63,72],[0,2,3,4,5,6,7,8,9,10,11,18,19,20,28,37,46,55,64,73],[0,1,3,4,5,6,7,8,9,10,11,18,19,20,29,38,47,56,65,74],[0,1,2,4,5,6,7,8,12,13,14,21,22,23,30,39,48,57,66,75],[0,1,2,3,5,6,7,8,12,13,14,21,22,23,31,40,49,58,67,76],[0,1,2,3,4,6,7,8,12,13,14,21,22,23,32,41,50,59,68,77],[0,1,2,3,4,5,7,8,15,16,17,24,25,26,33,42,51,60,69,78],[0,1,2,3,4,5,6,8,15,16,17,24,25,26,34,43,52,61,70,79],[0,1,2,3,4,5,6,7,15,16,17,24,25,26,35,44,53,62,71,80],[0,1,2,10,11,12,13,14,15,16,17,18,19,20,27,36,45,54,63,72],[0,1,2,9,11,12,13,14,15,16,17,18,19,20,28,37,46,55,64,73],[0,1,2,9,10,12,13,14,15,16,17,18,19,20,29,38,47,56,65,74],[3,4,5,9,10,11,13,14,15,16,17,21,22,23,30,39,48,57,66,75],[3,4,5,9,10,11,12,14,15,16,17,21,22,23,31,40,49,58,67,76],[3,4,5,9,10,11,12,13,15,16,17,21,22,23,32,41,50,59,68,77],[6,7,8,9,10,11,12,13,14,16,17,24,25,26,33,42,51,60,69,78],[6,7,8,9,10,11,12,13,14,15,17,24,25,26,34,43,52,61,70,79],[6,7,8,9,10,11,12,13,14,15,16,24,25,26,35,44,53,62,71,80],[0,1,2,9,10,11,19,20,21,22,23,24,25,26,27,36,45,54,63,72],[0,1,2,9,10,11,18,20,21,22,23,24,25,26,28,37,46,55,64,73],[0,1,2,9,10,11,18,19,21,22,23,24,25,26,29,38,47,56,65,74],[3,4,5,12,13,14,18,19,20,22,23,24,25,26,30,39,48,57,66,75],[3,4,5,12,13,14,18,19,20,21,23,24,25,26,31,40,49,58,67,76],[3,4,5,12,13,14,18,19,20,21,22,24,25,26,32,41,50,59,68,77],[6,7,8,15,16,17,18,19,20,21,22,23,25,26,33,42,51,60,69,78],[6,7,8,15,16,17,18,19,20,21,22,23,24,26,34,43,52,61,70,79],[6,7,8,15,16,17,18,19,20,21,22,23,24,25,35,44,53,62,71,80],[0,9,18,28,29,30,31,32,33,34,35,36,37,38,45,46,47,54,63,72],[1,10,19,27,29,30,31,32,33,34,35,36,37,38,45,46,47,55,64,73],[2,11,20,27,28,30,31,32,33,34,35,36,37,38,45,46,47,56,65,74],[3,12,21,27,28,29,31,32,33,34,35,39,40,41,48,49,50,57,66,75],[4,13,22,27,28,29,30,32,33,34,35,39,40,41,48,49,50,58,67,76],[5,14,23,27,28,29,30,31,33,34,35,39,40,41,48,49,50,59,68,77],[6,15,24,27,28,29,30,31,32,34,35,42,43,44,51,52,53,60,69,78],[7,16,25,27,28,29,30,31,32,33,35,42,43,44,51,52,53,61,70,79],[8,17,26,27,28,29,30,31,32,33,34,42,43,44,51,52,53,62,71,80],[0,9,18,27,28,29,37,38,39,40,41,42,43,44,45,46,47,54,63,72],[1,10,19,27,28,29,36,38,39,40,41,42,43,44,45,46,47,55,64,73],[2,11,20,27,28,29,36,37,39,40,41,42,43,44,45,46,47,56,65,74],[3,12,21,30,31,32,36,37,38,40,41,42,43,44,48,49,50,57,66,75],[4,13,22,30,31,32,36,37,38,39,41,42,43,44,48,49,50,58,67,76],[5,14,23,30,31,32,36,37,38,39,40,42,43,44,48,49,50,59,68,77],[6,15,24,33,34,35,36,37,38,39,40,41,43,44,51,52,53,60,69,78],[7,16,25,33,34,35,36,37,38,39,40,41,42,44,51,52,53,61,70,79],[8,17,26,33,34,35,36,37,38,39,40,41,42,43,51,52,53,62,71,80],[0,9,18,27,28,29,36,37,38,46,47,48,49,50,51,52,53,54,63,72],[1,10,19,27,28,29,36,37,38,45,47,48,49,50,51,52,53,55,64,73],[2,11,20,27,28,29,36,37,38,45,46,48,49,50,51,52,53,56,65,74],[3,12,21,30,31,32,39,40,41,45,46,47,49,50,51,52,53,57,66,75],[4,13,22,30,31,32,39,40,41,45,46,47,48,50,51,52,53,58,67,76],[5,14,23,30,31,32,39,40,41,45,46,47,48,49,51,52,53,59,68,77],[6,15,24,33,34,35,42,43,44,45,46,47,48,49,50,52,53,60,69,78],[7,16,25,33,34,35,42,43,44,45,46,47,48,49,50,51,53,61,70,79],[8,17,26,33,34,35,42,43,44,45,46,47,48,49,50,51,52,62,71,80],[0,9,18,27,36,45,55,56,57,58,59,60,61,62,63,64,65,72,73,74],[1,10,19,28,37,46,54,56,57,58,59,60,61,62,63,64,65,72,73,74],[2,11,20,29,38,47,54,55,57,58,59,60,61,62,63,64,65,72,73,74],[3,12,21,30,39,48,54,55,56,58,59,60,61,62,66,67,68,75,76,77],[4,13,22,31,40,49,54,55,56,57,59,60,61,62,66,67,68,75,76,77],[5,14,23,32,41,50,54,55,56,57,58,60,61,62,66,67,68,75,76,77],[6,15,24,33,42,51,54,55,56,57,58,59,61,62,69,70,71,78,79,80],[7,16,25,34,43,52,54,55,56,57,58,59,60,62,69,70,71,78,79,80],[8,17,26,35,44,53,54,55,56,57,58,59,60,61,69,70,71,78,79,80],[0,9,18,27,36,45,54,55,56,64,65,66,67,68,69,70,71,72,73,74],[1,10,19,28,37,46,54,55,56,63,65,66,67,68,69,70,71,72,73,74],[2,11,20,29,38,47,54,55,56,63,64,66,67,68,69,70,71,72,73,74],[3,12,21,30,39,48,57,58,59,63,64,65,67,68,69,70,71,75,76,77],[4,13,22,31,40,49,57,58,59,63,64,65,66,68,69,70,71,75,76,77],[5,14,23,32,41,50,57,58,59,63,64,65,66,67,69,70,71,75,76,77],[6,15,24,33,42,51,60,61,62,63,64,65,66,67,68,70,71,78,79,80],[7,16,25,34,43,52,60,61,62,63,64,65,66,67,68,69,71,78,79,80],[8,17,26,35,44,53,60,61,62,63,64,65,66,67,68,69,70,78,79,80],[0,9,18,27,36,45,54,55,56,63,64,65,73,74,75,76,77,78,79,80],[1,10,19,28,37,46,54,55,56,63,64,65,72,74,75,76,77,78,79,80],[2,11,20,29,38,47,54,55,56,63,64,65,72,73,75,76,77,78,79,80],[3,12,21,30,39,48,57,58,59,66,67,68,72,73,74,76,77,78,79,80],[4,13,22,31,40,49,57,58,59,66,67,68,72,73,74,75,77,78,79,80],[5,14,23,32,41,50,57,58,59,66,67,68,72,73,74,75,76,78,79,80],[6,15,24,33,42,51,60,61,62,69,70,71,72,73,74,75,76,77,79,80],[7,16,25,34,43,52,60,61,62,69,70,71,72,73,74,75,76,77,78,80],[8,17,26,35,44,53,60,61,62,69,70,71,72,73,74,75,76,77,78,79]],"arestas":[[0,1,"linha"],[0,2,"linha"],[0,3,"linha"],[0,4,"linha"],[0,5,"linha"],[0,6,"linha"],[0,7,"linha"],[0,8,"linha"],[0,9,"coluna"],[0,10,"bloco"],[0,11,"bloco"],[0,18,"coluna"],[0,19,"bloco"],[0,20,"bloco"],[0,27,"coluna"],[0,36,"coluna"],[0,45,"coluna"],[0,54,"coluna"],[0,63,"coluna"],[0,72,"coluna"],[1,2,"linha"],[1,3,"linha"],[1,4,"linha"],[1,5,"linha"],[1,6,"linha"],[1,7,"linha"],[1,8,"linha"],[1,9,"bloco"],[1,10,"coluna"],[1,11,"bloco"],[1,18,"bloco"],[1,19,"coluna"],[1,20,"bloco"],[1,28,"coluna"],[1,37,"coluna"],[1,46,"coluna"],[1,55,"coluna"],[1,64,"coluna"],[1,73,"coluna"],[2,3,"linha"],[2,4,"linha"],[2,5,"linha"],[2,6,"linha"],[2,7,"linha"],[2,8,"linha"],[2,9,"bloco"],[2,10,"bloco"],[2,11,"coluna"],[2,18,"bloco"],[2,19,"bloco"],[2,20,"coluna"],[2,29,"coluna"],[2,38,"coluna"],[2,47,"coluna"],[2,56,"coluna"],[2,65,"coluna"],[2,74,"coluna"],[3,4,"linha"],[3,5,"linha"],[3,6,"linha"],[3,7,"linha"],[3,8,"linha"],[3,12,"coluna"],[3,13,"bloco"],[3,14,"bloco"],[3,21,"coluna"],[3,22,"bloco"],[3,23,"bloco"],[3,30,"coluna"],[3,39,"coluna"],[3,48,"coluna"],[3,57,"coluna"],[3,66,"coluna"],[3,75,"coluna"],[4,5,"linha"],[4,6,"linha"],[4,7,"linha"],[4,8,"linha"],[4,12,"bloco"],[4,13,"coluna"],[4,14,"bloco"],[4,21,"bloco"],[4,22,"coluna"],[4,23,"bloco"],[4,31,"coluna"],[4,40,"coluna"],[4,49,"coluna"],[4,58,"coluna"],[4,67,"coluna"],[4,76,"coluna"],[5,6,"linha"],[5,7,"linha"],[5,8,"linha"],[5,12,"bloco"],[5,13,"bloco"],[5,14,"coluna"],[5,21,"bloco"],[5,22,"bloco"],[5,23,"coluna"],[5,32,"coluna"],[5,41,"coluna"],[5,50,"coluna"],[5,59,"coluna"],[5,68,"coluna"],[5,77,"coluna"],[6,7,"linha"],[6,8,"linha"],[6,15,"coluna"],[6,16,"bloco"],[6,17,"bloco"],[6,24,"coluna"],[6,25,"bloco"],[6,26,"bloco"],[6,33,"coluna"],[6,42,"coluna"],[6,51,"coluna"],[6,60,"coluna"],[6,69,"coluna"],[6,78,"coluna"],[7,8,"linha"],[7,15,"bloco"],[7,16,"coluna"],[7,17,"bloco"],[7,24,"bloco"],[7,25,"coluna"],[7,26,"bloco"],[7,34,"coluna"],[7,43,"coluna"],[7,52,"coluna"],[7,61,"coluna"],[7,70,"coluna"],[7,79,"coluna"],[8,15,"bloco"],[8,16,"bloco"],[8,17,"coluna"],[8,24,"bloco"],[8,25,"bloco"],[8,26,"coluna"],[8,35,"coluna"],[8,44,"coluna"],[8,53,"coluna"],[8,62,"coluna"],[8,71,"coluna"],[8,80,"coluna"],[9,10,"linha"],[9,11,"linha"],[9,12,"linha"],[9,13,"linha"],[9,14,"linha"],[9,15,"linha"],[9,16,"linha"],[9,17,"linha"],[9,18,"coluna"],[9,19,"bloco"],[9,20,"bloco"],[9,27,"coluna"],[9,36,"coluna"],[9,45,"coluna"],[9,54,"coluna"],[9,63,"coluna"],[9,72,"coluna"],[10,11,"linha"],[10,12,"linha"],[10,13,"linha"],[10,14,"linha"],[10,15,"linha"],[10,16,"linha"],[10,17,"linha"],[10,18,"bloco"],[10,19,"coluna"],[10,20,"bloco"],[10,28,"coluna"],[10,37,"coluna"],[10,46,"coluna"],[10,55,"coluna"],[10,64,"coluna"],[10,73,"coluna"],[11,12,"linha"],[11,13,"linha"],[11,14,"linha"],[11,15,"linha"],[11,16,"linha"],[11,17,"linha"],[11,18,"bloco"],[11,19,"bloco"],[11,20,"coluna"],[11,29,"coluna"],[11,38,"coluna"],[11,47,"coluna"],[11,56,"coluna"],[11,65,"coluna"],[11,74,"coluna"],[12,13,"linha"],[12,14,"linha"],[12,15,"linha"],[12,16,"linha"],[12,17,"linha"],[12,21,"coluna"],[12,22,"bloco"],[12,23,"bloco"],[12,30,"coluna"],[12,39,"coluna"],[12,48,"coluna"],[12,57,"coluna"],[12,66,"coluna"],[12,75,"coluna"],[13,14,"linha"],[13,15,"linha"],[13,16,"linha"],[13,17,"linha"],[13,21,"bloco"],[13,22,"coluna"],[13,23,"bloco"],[13,31,"coluna"],[13,40,"coluna"],[13,49,"coluna"],[13,58,"coluna"],[13,67,"coluna"],[13,76,"coluna"],[14,15,"linha"],[14,16,"linha"],[14,17,"linha"],[14,21,"bloco"],[14,22,"bloco"],[14,23,"coluna"],[14,32,"coluna"],[14,41,"coluna"],[14,50,"coluna"],[14,59,"coluna"],[14,68,"coluna"],[14,77,"coluna"],[15,16,"linha"],[15,17,"linha"],[15,24,"coluna"],[15,25,"bloco"],[15,26,"bloco"],[15,33,"coluna"],[15,42,"coluna"],[15,51,"coluna"],[15,60,"coluna"],[15,69,"coluna"],[15,78,"coluna"],[16,17,"linha"],[16,24,"bloco"],[16,25,"coluna"],[16,26,"bloco"],[16,34,"coluna"],[16,43,"coluna"],[16,52,"coluna"],[16,61,"coluna"],[16,70,"coluna"],[16,79,"coluna"],[17,24,"bloco"],[17,25,"bloco"],[17,26,"coluna"],[17,35,"coluna"],[17,44,"coluna"],[17,53,"coluna"],[17,62,"coluna"],[17,71,"coluna"],[17,80,"coluna"],[18,19,"linha"],[18,20,"linha"],[18,21,"linha"],[18,22,"linha"],[18,23,"linha"],[18,24,"linha"],[18,25,"linha"],[18,26,"linha"],[18,27,"coluna"],[18,36,"coluna"],[18,45,"coluna"],[18,54,"coluna"],[18,63,"coluna"],[18,72,"coluna"],[19,20,"linha"],[19,21,"linha"],[19,22,"linha"],[19,23,"linha"],[19,24,"linha"],[19,25,"linha"],[19,26,"linha"],[19,28,"coluna"],[19,37,"coluna"],[19,46,"coluna"],[19,55,"coluna"],[19,64,"coluna"],[19,73,"coluna"],[20,21,"linha"],[20,22,"linha"],[20,23,"linha"],[20,24,"linha"],[20,25,"linha"],[20,26,"linha"],[20,29,"coluna"],[20,38,"coluna"],[20,47,"coluna"],[20,56,"coluna"],[20,65,"coluna"],[20,74,"coluna"],[21,22,"linha"],[21,23,"linha"],[21,24,"linha"],[21,25,"linha"],[21,26,"linha"],[21,30,"coluna"],[21,39,"coluna"],[21,48,"coluna"],[21,57,"coluna"],[21,66,"coluna"],[21,75,"coluna"],[22,23,"linha"],[22,24,"linha"],[22,25,"linha"],[22,26,"linha"],[22,31,"coluna"],[22,40,"coluna"],[22,49,"coluna"],[22,58,"coluna"],[22,67,"coluna"],[22,76,"coluna"],[23,24,"linha"],[23,25,"linha"],[23,26,"linha"],[23,32,"coluna"],[23,41,"coluna"],[23,50,"coluna"],[23,59,"coluna"],[23,68,"coluna"],[23,77,"coluna"],[24,25,"linha"],[24,26,"linha"],[24,33,"coluna"],[24,42,"coluna"],[24,51,"coluna"],[24,60,"coluna"],[24,69,"coluna"],[24,78,"coluna"],[25,26,"linha"],[25,34,"coluna"],[25,43,"coluna"],[25,52,"coluna"],[25,61,"coluna"],[25,70,"coluna"],[25,79,"coluna"],[26,35,"coluna"],[26,44,"coluna"],[26,53,"coluna"],[26,62,"coluna"],[26,71,"coluna"],[26,80,"coluna"],[27,28,"linha"],[27,29,"linha"],[27,30,"linha"],[27,31,"linha"],[27,32,"linha"],[27,33,"linha"],[27,34,"linha"],[27,35,"linha"],[27,36,"coluna"],[27,37,"bloco"],[27,38,"bloco"],[27,45,"coluna"],[27,46,"bloco"],[27,47,"bloco"],[27,54,"coluna"],[27,63,"coluna"],[27,72,"coluna"],[28,29,"linha"],[28,30,"linha"],[28,31,"linha"],[28,32,"linha"],[28,33,"linha"],[28,34,"linha"],[28,35,"linha"],[28,36,"bloco"],[28,37,"coluna"],[28,38,"bloco"],[28,45,"bloco"],[28,46,"coluna"],[28,47,"bloco"],[28,55,"coluna"],[28,64,"coluna"],[28,73,"coluna"],[29,30,"linha"],[29,31,"linha"],[29,32,"linha"],[29,33,"linha"],[29,34,"linha"],[29,35,"linha"],[29,36,"bloco"],[29,37,"bloco"],[29,38,"coluna"],[29,45,"bloco"],[29,46,"bloco"],[29,47,"coluna"],[29,56,"coluna"],[29,65,"coluna"],[29,74,"coluna"],[30,31,"linha"],[30,32,"linha"],[30,33,"linha"],[30,34,"linha"],[30,35,"linha"],[30,39,"coluna"],[30,40,"bloco"],[30,41,"bloco"],[30,48,"coluna"],[30,49,"bloco"],[30,50,"bloco"],[30,57,"coluna"],[30,66,"coluna"],[30,75,"coluna"],[31,32,"linha"],[31,33,"linha"],[31,34,"linha"],[31,35,"linha"],[31,39,"bloco"],[31,40,"coluna"],[31,41,"bloco"],[31,48,"bloco"],[31,49,"coluna"],[31,50,"bloco"],[31,58,"coluna"],[31,67,"coluna"],[31,76,"coluna"],[32,33,"linha"],[32,34,"linha"],[32,35,"linha"],[32,39,"bloco"],[32,40,"bloco"],[32,41,"coluna"],[32,48,"bloco"],[32,49,"bloco"],[32,50,"coluna"],[32,59,"coluna"],[32,68,"coluna"],[32,77,"coluna"],[33,34,"linha"],[33,35,"linha"],[33,42,"coluna"],[33,43,"bloco"],[33,44,"bloco"],[33,51,"coluna"],[33,52,"bloco"],[33,53,"bloco"],[33,60,"coluna"],[33,69,"coluna"],[33,78,"coluna"],[34,35,"linha"],[34,42,"bloco"],[34,43,"coluna"],[34,44,"bloco"],[34,51,"bloco"],[34,52,"coluna"],[34,53,"bloco"],[34,61,"coluna"],[34,70,"coluna"],[34,79,"coluna"],[35,42,"bloco"],[35,43,"bloco"],[35,44,"coluna"],[35,51,"bloco"],[35,52,"bloco"],[35,53,"coluna"],[35,62,"coluna"],[35,71,"coluna"],[35,80,"coluna"],[36,37,"linha"],[36,38,"linha"],[36,39,"linha"],[36,40,"linha"],[36,41,"linha"],[36,42,"linha"],[36,43,"linha"],[36,44,"linha"],[36,45,"coluna"],[36,46,"bloco"],[36,47,"bloco"],[36,54,"coluna"],[36,63,"coluna"],[36,72,"coluna"],[37,38,"linha"],[37,39,"linha"],[37,40,"linha"],[37,41,"linha"],[37,42,"linha"],[37,43,"linha"],[37,44,"linha"],[37,45,"bloco"],[37,46,"coluna"],[37,47,"bloco"],[37,55,"coluna"],[37,64,"coluna"],[37,73,"coluna"],[38,39,"linha"],[38,40,"linha"],[38,41,"linha"],[38,42,"linha"],[38,43,"linha"],[38,44,"linha"],[38,45,"bloco"],[38,46,"bloco"],[38,47,"coluna"],[38,56,"coluna"],[38,65,"coluna"],[38,74,"coluna"],[39,40,"linha"],[39,41,"linha"],[39,42,"linha"],[39,43,"linha"],[39,44,"linha"],[39,48,"coluna"],[39,49,"bloco"],[39,50,"bloco"],[39,57,"coluna"],[39,66,"coluna"],[39,75,"coluna"],[40,41,"linha"],[40,42,"linha"],[40,43,"linha"],[40,44,"linha"],[40,48,"bloco"],[40,49,"coluna"],[40,50,"bloco"],[40,58,"coluna"],[40,67,"coluna"],[40,76,"coluna"],[41,42,"linha"],[41,43,"linha"],[41,44,"linha"],[41,48,"bloco"],[41,49,"bloco"],[41,50,"coluna"],[41,59,"coluna"],[41,68,"coluna"],[41,77,"coluna"],[42,43,"linha"],[42,44,"linha"],[42,51,"coluna"],[42,52,"bloco"],[42,53,"bloco"],[42,60,"coluna"],[42,69,"coluna"],[42,78,"coluna"],[43,44,"linha"],[43,51,"bloco"],[43,52,"coluna"],[43,53,"bloco"],[43,61,"coluna"],[43,70,"coluna"],[43,79,"coluna"],[44,51,"bloco"],[44,52,"bloco"],[44,53,"coluna"],[44,62,"coluna"],[44,71,"coluna"],[44,80,"coluna"],[45,46,"linha"],[45,47,"linha"],[45,48,"linha"],[45,49,"linha"],[45,50,"linha"],[45,51,"linha"],[45,52,"linha"],[45,53,"linha"],[45,54,"coluna"],[45,63,"coluna"],[45,72,"coluna"],[46,47,"linha"],[46,48,"linha"],[46,49,"linha"],[46,50,"linha"],[46,51,"linha"],[46,52,"linha"],[46,53,"linha"],[46,55,"coluna"],[46,64,"coluna"],[46,73,"coluna"],[47,48,"linha"],[47,49,"linha"],[47,50,"linha"],[47,51,"linha"],[47,52,"linha"],[47,53,"linha"],[47,56,"coluna"],[47,65,"coluna"],[47,74,"coluna"],[48,49,"linha"],[48,50,"linha"],[48,51,"linha"],[48,52,"linha"],[48,53,"linha"],[48,57,"coluna"],[48,66,"coluna"],[48,75,"coluna"],[49,50,"linha"],[49,51,"linha"],[49,52,"linha"],[49,53,"linha"],[49,58,"coluna"],[49,67,"coluna"],[49,76,"coluna"],[50,51,"linha"],[50,52,"linha"],[50,53,"linha"],[50,59,"coluna"],[50,68,"coluna"],[50,77,"coluna"],[51,52,"linha"],[51,53,"linha"],[51,60,"coluna"],[51,69,"coluna"],[51,78,"coluna"],[52,53,"linha"],[52,61,"coluna"],[52,70,"coluna"],[52,79,"coluna"],[53,62,"coluna"],[53,71,"coluna"],[53,80,"coluna"],[54,55,"linha"],[54,56,"linha"],[54,57,"linha"],[54,58,"linha"],[54,59,"linha"],[54,60,"linha"],[54,61,"linha"],[54,62,"linha"],[54,63,"coluna"],[54,64,"bloco"],[54,65,"bloco"],[54,72,"coluna"],[54,73,"bloco"],[54,74,"bloco"],[55,56,"linha"],[55,57,"linha"],[55,58,"linha"],[55,59,"linha"],[55,60,"linha"],[55,61,"linha"],[55,62,"linha"],[55,63,"bloco"],[55,64,"coluna"],[55,65,"bloco"],[55,72,"bloco"],[55,73,"coluna"],[55,74,"bloco"],[56,57,"linha"],[56,58,"linha"],[56,59,"linha"],[56,60,"linha"],[56,61,"linha"],[56,62,"linha"],[56,63,"bloco"],[56,64,"bloco"],[56,65,"coluna"],[56,72,"bloco"],[56,73,"bloco"],[56,74,"coluna"],[57,58,"linha"],[57,59,"linha"],[57,60,"linha"],[57,61,"linha"],[57,62,"linha"],[57,66,"coluna"],[57,67,"bloco"],[57,68,"bloco"],[57,75,"coluna"],[57,76,"bloco"],[57,77,"bloco"],[58,59,"linha"],[58,60,"linha"],[58,61,"linha"],[58,62,"linha"],[58,66,"bloco"],[58,67,"coluna"],[58,68,"bloco"],[58,75,"bloco"],[58,76,"coluna"],[58,77,"bloco"],[59,60,"linha"],[59,61,"linha"],[59,62,"linha"],[59,66,"bloco"],[59,67,"bloco"],[59,68,"coluna"],[59,75,"bloco"],[59,76,"bloco"],[59,77,"coluna"],[60,61,"linha"],[60,62,"linha"],[60,69,"coluna"],[60,70,"bloco"],[60,71,"bloco"],[60,78,"coluna"],[60,79,"bloco"],[60,80,"bloco"],[61,62,"linha"],[61,69,"bloco"],[61,70,"coluna"],[61,71,"bloco"],[61,78,"bloco"],[61,79,"coluna"],[61,80,"bloco"],[62,69,"bloco"],[62,70,"bloco"],[62,71,"coluna"],[62,78,"bloco"],[62,79,"bloco"],[62,80,"coluna"],[63,64,"linha"],[63,65,"linha"],[63,66,"linha"],[63,67,"linha"],[63,68,"linha"],[63,69,"linha"],[63,70,"linha"],[63,71,"linha"],[63,72,"coluna"],[63,73,"bloco"],[63,74,"bloco"],[64,65,"linha"],[64,66,"linha"],[64,67,"linha"],[64,68,"linha"],[64,69,"linha"],[64,70,"linha"],[64,71,"linha"],[64,72,"bloco"],[64,73,"coluna"],[64,74,"bloco"],[65,66,"linha"],[65,67,"linha"],[65,68,"linha"],[65,69,"linha"],[65,70,"linha"],[65,71,"linha"],[65,72,"bloco"],[65,73,"bloco"],[65,74,"coluna"],[66,67,"linha"],[66,68,"linha"],[66,69,"linha"],[66,70,"linha"],[66,71,"linha"],[66,75,"coluna"],[66,76,"bloco"],[66,77,"bloco"],[67,68,"linha"],[67,69,"linha"],[67,70,"linha"],[67,71,"linha"],[67,75,"bloco"],[67,76,"coluna"],[67,77,"bloco"],[68,69,"linha"],[68,70,"linha"],[68,71,"linha"],[68,75,"bloco"],[68,76,"bloco"],[68,77,"coluna"],[69,70,"linha"],[69,71,"linha"],[69,78,"coluna"],[69,79,"bloco"],[69,80,"bloco"],[70,71,"linha"],[70,78,"bloco"],[70,79,"coluna"],[70,80,"bloco"],[71,78,"bloco"],[71,79,"bloco"],[71,80,"coluna"],[72,73,"linha"],[72,74,"linha"],[72,75,"linha"],[72,76,"linha"],[72,77,"linha"],[72,78,"linha"],[72,79,"linha"],[72,80,"linha"],[73,74,"linha"],[73,75,"linha"],[73,76,"linha"],[73,77,"linha"],[73,78,"linha"],[73,79,"linha"],[73,80,"linha"],[74,75,"linha"],[74,76,"linha"],[74,77,"linha"],[74,78,"linha"],[74,79,"linha"],[74,80,"linha"],[75,76,"linha"],[75,77,"linha"],[75,78,"linha"],[75,79,"linha"],[75,80,"linha"],[76,77,"linha"],[76,78,"linha"],[76,79,"linha"],[76,80,"linha"],[77,78,"linha"],[77,79,"linha"],[77,80,"linha"],[78,79,"linha"],[78,80,"linha"],[79,80,"linha"]]},"casos":[{"semente":1000,"pistas":17,"tabuleiro":"000000000005070089000009000800000004000007000030468090000000900006900000000000006","solucao":"918645732265173489743829651872391564694257318531468297487516923126934875359782146","tentativas":71,"retrocessos":7,"reinicios":0,"tentativas_sem_reinicios":71,"guloso_sem_cor":15},{"semente":1001,"pistas":17,"tabuleiro":"000820001000000000400500000100000000730200004000000005009300107007400000000000000","solucao":"573829461861734529492561378128645793735298614946173285689352147317486952254917836","tentativas":64,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":64,"guloso_sem_cor":13},{"semente":1002,"pistas":18,"tabuleiro":"100000057000510009060200000000000000000100090000300000900000000300900080200001900","solucao":"139648257742513869865297341591784623683152794427369518916835472374926185258471936","tentativas":163,"retrocessos":64,"reinicios":1,"tentativas_sem_reinicios":523,"guloso_sem_cor":13},{"semente":1003,"pistas":20,"tabuleiro":"000061045000000003009705000000086000000004710000000000003050060001008000000000290","solucao":"372961845516842973849735126297186534658324719134579682983257461421698357765413298","tentativas":161,"retrocessos":45,"reinicios":1,"tentativas_sem_reinicios":106,"guloso_sem_cor":15},{"semente":1004,"pistas":22,"tabuleiro":"000000000405010000680200000200000007004079600000600010850000003000000190970050000","solucao":"123597864495816372687234951269148537514379628738625419852961743346782195971453286","tentativas":59,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":59,"guloso_sem_cor":13},{"semente":1005,"pistas":25,"tabuleiro":"520000900160300080094850000010004000080160000030908060001030000000000000043006000","solucao":"528617934167349285394852716619524873782163459435978162971235648856491327243786591","tentativas":79,"retrocessos":23,"reinicios":0,"tentativas_sem_reinicios":79,"guloso_sem_cor":12},{"semente":1006,"pistas":28,"tabuleiro":"700091000025060307000000640506000180040000003000043000600700002400000800310085006","solucao":"764391258925468317183527649536279184849156723271843965698714532457632891312985476","tentativas":61,"retrocessos":8,"reinicios":0,"tentativas_sem_reinicios":61,"guloso_sem_cor":10},{"semente":1007,"pistas":30,"tabuleiro":"400008719000920300009001260701205000060000007000000020270400000040800970956000002","solucao":"425638719617924385389571264791245638562183497834796521278469153143852976956317842","tentativas":51,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":51,"guloso_sem_cor":10},{"semente":1008,"pistas":35,"tabuleiro":"000250089008107230009800170710020008000008350050000060060000024035409000180002593","solucao":"671253489548197236329846175716325948492678351853914762967531824235489617184762593","tentativas":46,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":46,"guloso_sem_cor":10},{"semente":1009,"pistas":40,"tabuleiro":"250000079000023460946715803319270000600459201520000096030190000000030040700004308","solucao":"253648179871923465946715823319276584687459231524381796438192657165837942792564318","tentativas":41,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":41,"guloso_sem_cor":8},{"semente":1010,"pistas":50,"tabuleiro":"000195430516030987439060152900720064800916705762008019127680000604300071090071008","solucao":"278195436516432987439867152951723864843916725762548319127684593684359271395271648","tentativas":31,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":31,"guloso_sem_cor":7},{"semente":1011,"pistas":81,"tabuleiro":"284567913165934278739218645426875391378691524591423867653149782947382156812756439","solucao":"284567913165934278739218645426875391378691524591423867653149782947382156812756439","tentativas":0,"retrocessos":0,"reinicios":0,"tentativas_sem_reinicios":0,"guloso_sem_cor":0},{"semente":1306652,"pistas":17,"tabuleiro":"000006000009005007502000009000000020050000080000000000000000900008000000304609002","solucao":"137946258689235147542871639476598321951362784823714596265487913798123465314659872","tentativas":170,"retrocessos":88,"reinicios":1,"tentativas_sem_reinicios":95107,"guloso_sem_cor":15}],"comparacao":[{"pistas":17,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":68.5,"max_tentativas":572,"tempo_medio_ms":1.573},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":68.5,"max_tentativas":191221,"tempo_medio_ms":110.745},{"nome":"Guloso (Welsh–Powell)","completos":0,"tabuleiros":30,"mediana_tentativas":50.5,"max_tentativas":56,"tempo_medio_ms":0.385},{"nome":"Backtracking simples","completos":26,"tabuleiros":30,"mediana_tentativas":790.0,"max_tentativas":200000,"tempo_medio_ms":228.78}]},{"pistas":20,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":68.5,"max_tentativas":361,"tempo_medio_ms":1.502},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":68.5,"max_tentativas":1186,"tempo_medio_ms":2.013},{"nome":"Guloso (Welsh–Powell)","completos":0,"tabuleiros":30,"mediana_tentativas":48.0,"max_tentativas":52,"tempo_medio_ms":0.369},{"nome":"Backtracking simples","completos":24,"tabuleiros":30,"mediana_tentativas":2238.5,"max_tentativas":200000,"tempo_medio_ms":341.883}]},{"pistas":25,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":63.0,"max_tentativas":455,"tempo_medio_ms":1.942},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":63.0,"max_tentativas":4557,"tempo_medio_ms":3.985},{"nome":"Guloso (Welsh–Powell)","completos":0,"tabuleiros":30,"mediana_tentativas":43.0,"max_tentativas":46,"tempo_medio_ms":0.362},{"nome":"Backtracking simples","completos":29,"tabuleiros":30,"mediana_tentativas":3209.0,"max_tentativas":200000,"tempo_medio_ms":118.615}]},{"pistas":30,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":63.0,"max_tentativas":431,"tempo_medio_ms":1.872},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":63.0,"max_tentativas":270,"tempo_medio_ms":1.554},{"nome":"Guloso (Welsh–Powell)","completos":0,"tabuleiros":30,"mediana_tentativas":38.0,"max_tentativas":43,"tempo_medio_ms":0.356},{"nome":"Backtracking simples","completos":30,"tabuleiros":30,"mediana_tentativas":1016.5,"max_tentativas":21005,"tempo_medio_ms":22.21}]},{"pistas":40,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":41.0,"max_tentativas":57,"tempo_medio_ms":0.735},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":41.0,"max_tentativas":57,"tempo_medio_ms":0.734},{"nome":"Guloso (Welsh–Powell)","completos":0,"tabuleiros":30,"mediana_tentativas":30.5,"max_tentativas":34,"tempo_medio_ms":0.321},{"nome":"Backtracking simples","completos":30,"tabuleiros":30,"mediana_tentativas":124.5,"max_tentativas":1017,"tempo_medio_ms":1.476}]},{"pistas":50,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":31.0,"max_tentativas":31,"tempo_medio_ms":0.587},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":31.0,"max_tentativas":31,"tempo_medio_ms":0.585},{"nome":"Guloso (Welsh–Powell)","completos":0,"tabuleiros":30,"mediana_tentativas":24.5,"max_tentativas":28,"tempo_medio_ms":0.314},{"nome":"Backtracking simples","completos":30,"tabuleiros":30,"mediana_tentativas":38.0,"max_tentativas":113,"tempo_medio_ms":0.412}]},{"pistas":60,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":21.0,"max_tentativas":21,"tempo_medio_ms":0.474},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":21.0,"max_tentativas":21,"tempo_medio_ms":0.47},{"nome":"Guloso (Welsh–Powell)","completos":6,"tabuleiros":30,"mediana_tentativas":18.0,"max_tentativas":21,"tempo_medio_ms":0.297},{"nome":"Backtracking simples","completos":30,"tabuleiros":30,"mediana_tentativas":21.0,"max_tentativas":34,"tempo_medio_ms":0.306}]},{"pistas":81,"algoritmos":[{"nome":"DSatur com reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":0.0,"max_tentativas":0,"tempo_medio_ms":0.291},{"nome":"DSatur sem reinícios","completos":30,"tabuleiros":30,"mediana_tentativas":0.0,"max_tentativas":0,"tempo_medio_ms":0.285},{"nome":"Guloso (Welsh–Powell)","completos":30,"tabuleiros":30,"mediana_tentativas":0.0,"max_tentativas":0,"tempo_medio_ms":0.254},{"nome":"Backtracking simples","completos":30,"tabuleiros":30,"mediana_tentativas":0.0,"max_tentativas":0,"tempo_medio_ms":0.248}]}],"limite_comparacao":200000,"exemplo":{"tabuleiro":"530070000600195000098000060800060003400803001700020006060000280000419005000080079","solucao":"534678912672195348198342567859761423426853791713924856961537284287419635345286179","tentativas":51,"retrocessos":0},"cauda":{"sem_reinicios":{"mediana":69.0,"p99":224698,"maximo":224698},"com_reinicios":{"mediana":69.0,"p99":247,"maximo":247},"tabuleiros":100}}/*DADOS_FIM*/;
+const VIZINHOS = DADOS.grafo.vizinhos;
+const ARESTAS = DADOS.grafo.arestas.map(([u, v, tipo]) => ({ u, v, tipo }));
+const daTexto = (s) => s.split('').map(Number);
+const EXEMPLO = daTexto(DADOS.exemplo.tabuleiro);
+
+// =====================================================================
+//  O algoritmo (o mesmo do sudoku_grafos.py, linha por linha)
+// =====================================================================
+const LIMITE_TENTATIVAS = 5000000;
+const LIMITE_PASSOS = 200000;
+
+function criarAleatorio(semente) {
+  let a = semente >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function embaralhar(lista, aleatorio) {
+  for (let i = lista.length - 1; i > 0; i--) {
+    const j = Math.floor(aleatorio() * (i + 1));
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+  }
+  return lista;
+}
+function conflitos(grade) {
+  const r = new Set();
+  for (const { u, v } of ARESTAS) if (grade[u] !== 0 && grade[u] === grade[v]) { r.add(u); r.add(v); }
+  return r;
+}
+function validar(grade, pistas) {
+  let problemas = 0;
+  for (let v = 0; v < 81; v++) {
+    if (!(grade[v] >= 1 && grade[v] <= 9)) problemas++;
+    if (pistas && pistas[v] !== 0 && pistas[v] !== grade[v]) problemas++;
+  }
+  for (const { u, v } of ARESTAS) if (grade[u] !== 0 && grade[u] === grade[v]) problemas++;
+  return { valida: problemas === 0, problemas, arestas: ARESTAS.length };
+}
+function saturacoes(grade) {
+  return grade.map((_, v) => { const s = new Set(); for (const u of VIZINHOS[v]) if (grade[u]) s.add(grade[u]); return s.size; });
+}
+function novoEstado(tabuleiro) {
+  const e = { cor: Int8Array.from(tabuleiro), contagem: new Uint8Array(810), saturacao: new Uint8Array(81), grauLivre: new Uint8Array(81), livres: 0 };
+  for (let v = 0; v < 81; v++) {
+    if (tabuleiro[v] === 0) e.livres++;
+    for (const u of VIZINHOS[v]) if (tabuleiro[u] === 0) e.grauLivre[v]++;
+  }
+  for (let v = 0; v < 81; v++) {
+    const c = tabuleiro[v];
+    if (c) for (const u of VIZINHOS[v]) { if (e.contagem[u * 10 + c]++ === 0) e.saturacao[u]++; }
+  }
+  return e;
+}
+function colorir(e, v, c) {
+  e.cor[v] = c; e.livres--;
+  for (const u of VIZINHOS[v]) { e.grauLivre[u]--; if (e.contagem[u * 10 + c]++ === 0) e.saturacao[u]++; }
+}
+function descolorir(e, v) {
+  const c = e.cor[v]; e.cor[v] = 0; e.livres++;
+  for (const u of VIZINHOS[v]) { e.grauLivre[u]++; if (--e.contagem[u * 10 + c] === 0) e.saturacao[u]--; }
+}
+function coresLivres(e, v) {
+  const l = [];
+  for (let c = 1; c <= 9; c++) if (e.contagem[v * 10 + c] === 0) l.push(c);
+  return l;
+}
+// DSatur com backtracking: maior saturação primeiro; sem cor possível, volta atrás.
+function busca(tabuleiro, aleatorio = null, gravar = false, limitePassos = LIMITE_PASSOS, limiteTentativas = LIMITE_TENTATIVAS, maxSolucoes = 1) {
+  const r = { completo: false, tentativas: 0, retrocessos: 0, excedeuLimite: false, contraditorio: false, solucoes: [], passos: [], passosCortados: false };
+  if (conflitos(tabuleiro).size) { r.contraditorio = true; r.solucao = [...tabuleiro]; return r; }
+  const e = novoEstado(tabuleiro);
+  const passo = (p) => { if (!gravar) return; if (r.passos.length < limitePassos) r.passos.push(p); else r.passosCortados = true; };
+  const escolher = () => {
+    let melhor = -1; let empates = [];
+    for (let v = 0; v < 81; v++) {
+      if (e.cor[v] !== 0) continue;
+      const s = e.saturacao[v], g = e.grauLivre[v];
+      if (melhor === -1 || s > e.saturacao[melhor] || (s === e.saturacao[melhor] && g > e.grauLivre[melhor])) { melhor = v; empates = [v]; }
+      else if (s === e.saturacao[melhor] && g === e.grauLivre[melhor]) empates.push(v);
+    }
+    if (aleatorio && empates.length > 1) return empates[Math.floor(aleatorio() * empates.length)];
+    return melhor;
+  };
+  const buscar = () => {
+    if (e.livres === 0) { r.solucoes.push(Array.from(e.cor)); return r.solucoes.length >= maxSolucoes; }
+    const v = escolher();
+    const candidatos = coresLivres(e, v);
+    if (aleatorio) embaralhar(candidatos, aleatorio);
+    passo({ tipo: 'escolher', v, saturacao: e.saturacao[v], candidatos: [...candidatos] });
+    if (!candidatos.length) { passo({ tipo: 'beco', v }); return false; }
+    for (const c of candidatos) {
+      if (r.tentativas >= limiteTentativas) { r.excedeuLimite = true; return true; }
+      r.tentativas++; colorir(e, v, c); passo({ tipo: 'atribuir', v, cor: c });
+      if (buscar()) return true;
+      descolorir(e, v); r.retrocessos++; passo({ tipo: 'desfazer', v, cor: c });
+    }
+    return false;
+  };
+  buscar();
+  r.completo = !r.excedeuLimite && r.solucoes.length > 0;
+  r.solucao = r.solucoes[0] ?? Array.from(e.cor);
+  return r;
+}
+// Reinícios: limite de 100, 200, 400... tentativas por rodada; estourou, recomeça com outro desempate.
+function buscaComReinicios(tabuleiro, maxSolucoes = 1, gravar = false, limitePassos = LIMITE_PASSOS, limiteTentativas = LIMITE_TENTATIVAS, limiteInicial = 100) {
+  let tentativas = 0, retrocessos = 0, cortados = false;
+  const passos = [];
+  for (let rodada = 0; ; rodada++) {
+    const limiteRodada = Math.min(limiteInicial * 2 ** rodada, limiteTentativas - tentativas);
+    if (rodada > 0 && gravar) { if (passos.length < limitePassos) passos.push({ tipo: 'reiniciar', rodada, limite: limiteRodada }); else cortados = true; }
+    const r = busca(tabuleiro, rodada ? criarAleatorio(rodada) : null, gravar, limitePassos - passos.length, limiteRodada, maxSolucoes);
+    tentativas += r.tentativas; retrocessos += r.retrocessos;
+    for (const p of r.passos) passos.push(p);
+    cortados = cortados || r.passosCortados;
+    if (r.contraditorio || !r.excedeuLimite || tentativas >= limiteTentativas) {
+      return { ...r, tentativas, retrocessos, reinicios: rodada, passos, passosCortados: cortados };
+    }
+  }
+}
+function resolverDSatur(tabuleiro, reinicios = true, gravar = false, limiteTentativas = LIMITE_TENTATIVAS) {
+  if (reinicios) return buscaComReinicios(tabuleiro, 1, gravar, LIMITE_PASSOS, limiteTentativas);
+  return { ...busca(tabuleiro, null, gravar, LIMITE_PASSOS, limiteTentativas, 1), reinicios: 0 };
+}
+function contarSolucoes(tabuleiro) {
+  const r = buscaComReinicios(tabuleiro, 2);
+  const [a, b] = r.solucoes;
+  const diferencas = a && b ? a.map((x, v) => (x !== b[v] ? v : -1)).filter((v) => v >= 0) : [];
+  return { quantidade: r.solucoes.length, solucoes: r.solucoes, diferencas, tentativas: r.tentativas, excedeuLimite: r.excedeuLimite };
+}
+function gerarTabuleiro(pistas, aleatorio = Math.random) {
+  const completo = busca(new Array(81).fill(0), aleatorio).solucao;
+  const posicoes = embaralhar(Array.from({ length: 81 }, (_, v) => v), aleatorio);
+  const tabuleiro = new Array(81).fill(0);
+  for (const v of posicoes.slice(0, pistas)) tabuleiro[v] = completo[v];
+  return tabuleiro;
+}
+function resolverGuloso(tabuleiro) {
+  const e = novoEstado(tabuleiro);
+  const ordem = [];
+  for (let v = 0; v < 81; v++) if (e.cor[v] === 0) ordem.push(v);
+  ordem.sort((a, b) => e.grauLivre[b] - e.grauLivre[a] || a - b);
+  let semCor = 0, tentativas = 0;
+  for (const v of ordem) { const [c] = coresLivres(e, v); if (c === undefined) semCor++; else { tentativas++; colorir(e, v, c); } }
+  return { solucao: Array.from(e.cor), completo: semCor === 0, semCor, tentativas, retrocessos: 0 };
+}
+function resolverBacktrackingSimples(tabuleiro, limiteTentativas = LIMITE_TENTATIVAS) {
+  const r = { completo: false, tentativas: 0, retrocessos: 0, excedeuLimite: false };
+  const e = novoEstado(tabuleiro);
+  const vazias = [];
+  for (let v = 0; v < 81; v++) if (e.cor[v] === 0) vazias.push(v);
+  const buscar = (i) => {
+    if (i === vazias.length) return true;
+    const v = vazias[i];
+    for (let c = 1; c <= 9; c++) {
+      if (e.contagem[v * 10 + c] !== 0) continue;
+      if (r.tentativas >= limiteTentativas) { r.excedeuLimite = true; return true; }
+      r.tentativas++; colorir(e, v, c);
+      if (buscar(i + 1)) return true;
+      descolorir(e, v); r.retrocessos++;
+    }
+    return false;
+  };
+  r.completo = buscar(0) && !r.excedeuLimite;
+  r.solucao = Array.from(e.cor);
+  return r;
+}
+// Execuções curtas ficam abaixo da precisão do relógio: repete até somar 50 ms e tira a média.
+function medirTempo(funcao, minimoMs = 50) {
+  const inicio = performance.now();
+  let execucoes = 0, decorrido = 0, resultado;
+  do { resultado = funcao(); execucoes++; decorrido = performance.now() - inicio; } while (decorrido < minimoMs && execucoes < 1000);
+  return { mediaMs: decorrido / execucoes, totalMs: decorrido, execucoes, resultado };
+}
+
+// =====================================================================
+//  Utilidades de tela
+// =====================================================================
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n).toLocaleString('pt-BR');
+const fmtMs = (ms) => (ms < 0.01 ? `${(ms * 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} µs` : ms < 10 ? `${ms.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ms` : `${ms.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ms`);
+const linhaCol = (v) => [Math.floor(v / 9), v % 9];
+const nomeCel = (v) => { const [l, c] = linhaCol(v); return `(${l + 1}, ${c + 1})`; };
+const listaCores = (cs) => (cs.length === 0 ? 'nenhuma cor sobra' : cs.length === 1 ? `sobra só a cor ${cs[0]}` : `sobram as cores ${cs.join(', ')}`);
+const VELOCIDADES = [2, 4, 8, 15, 30, 60, 150, 400, 1500, 6000];
+
+// =====================================================================
+//  Som (Web Audio API): cada cor é uma nota de uma escala pentatônica
+// =====================================================================
+const NOTAS = [0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+let audio = null;
+let somLigado = true;
+let ultimoSom = 0;
+function som(tipo, cor = 0) {
+  if (!somLigado) return;
+  const agora = performance.now();
+  if (tipo === 'nota' && agora - ultimoSom < 45) return;
+  ultimoSom = agora;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const t = audio.currentTime;
+    const tocar = (freq, inicio, dur, forma = 'triangle', vol = 0.07) => {
+      const o = audio.createOscillator(); const g = audio.createGain();
+      o.type = forma; o.frequency.setValueAtTime(freq, t + inicio);
+      g.gain.setValueAtTime(0.0001, t + inicio);
+      g.gain.exponentialRampToValueAtTime(vol, t + inicio + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + inicio + dur);
+      o.connect(g).connect(audio.destination); o.start(t + inicio); o.stop(t + inicio + dur + 0.02);
+    };
+    if (tipo === 'nota') tocar(NOTAS[cor], 0, 0.22);
+    else if (tipo === 'desfazer') tocar(160, 0, 0.12, 'sine', 0.05);
+    else if (tipo === 'beco') { tocar(130, 0, 0.18, 'square', 0.025); tocar(123, 0.05, 0.18, 'square', 0.025); }
+    else if (tipo === 'reinicio') { tocar(392, 0, 0.12, 'sine', 0.05); tocar(262, 0.1, 0.2, 'sine', 0.05); }
+    else if (tipo === 'fim') { tocar(523.25, 0, 0.35); tocar(659.25, 0.09, 0.35); tocar(783.99, 0.18, 0.5); }
+    else if (tipo === 'erro') tocar(110, 0, 0.25, 'sawtooth', 0.03);
+    else if (tipo === 'clique') tocar(880, 0, 0.05, 'sine', 0.03);
+  } catch { /* sem som neste navegador */ }
+}
+
+// =====================================================================
+//  Estado da tela
+// =====================================================================
+const estado = {
+  pistas: [...EXEMPLO], grade: [...EXEMPLO], origem: [], modo: 'numeros', aba: 'tabuleiro',
+  sel: null, manual: false, verSat: false, anim: null, atual: null, beco: null, unicidade: null,
+};
+const origemDasPistas = (t) => t.map((x) => (x ? 'pista' : ''));
+estado.origem = origemDasPistas(EXEMPLO);
+
+// registro
+function registrar(texto, tipo = '') {
+  const li = document.createElement('li');
+  if (tipo) li.className = tipo;
+  const hora = document.createElement('time');
+  hora.textContent = new Date().toLocaleTimeString('pt-BR');
+  const span = document.createElement('span');
+  span.textContent = texto;
+  li.append(hora, span);
+  const log = $('log');
+  log.prepend(li);
+  while (log.children.length > 40) log.lastChild.remove();
+}
+function ocupado(texto) {
+  $('ponto').className = texto ? 'ponto vai' : 'ponto on';
+  $('estado-txt').textContent = texto || 'Pronto';
+}
+
+// =====================================================================
+//  Tabuleiro
+// =====================================================================
+const elTab = $('tab');
+const celulas = Array.from({ length: 81 }, (_, v) => {
+  const b = document.createElement('button');
+  b.className = 'cel'; b.dataset.v = v; b.setAttribute('role', 'gridcell');
+  elTab.appendChild(b);
+  return b;
+});
+$('teclado').innerHTML = Array.from({ length: 9 }, (_, i) => `<button data-n="${i + 1}" style="--cc:var(--c${i + 1});--tc:var(--t${i + 1})" aria-label="Número ${i + 1}">${i + 1}</button>`).join('') + '<button data-n="0" aria-label="Apagar">Apagar</button>';
+$('p-vel').innerHTML = VELOCIDADES.map((v, i) => `<option value="${i}"${i === 3 ? ' selected' : ''}>${fmt(v)}/s</option>`).join('');
+
+function render() {
+  const sats = estado.verSat ? saturacoes(estado.grade) : null;
+  const conf = estado.manual ? conflitos(estado.grade) : null;
+  const foco = estado.sel ?? estado.atual;
+  const viz = foco !== null ? new Set(VIZINHOS[foco]) : null;
+  const dif = estado.unicidade ? new Set(estado.unicidade.diferencas) : null;
+  elTab.classList.toggle('cores', estado.modo === 'cores');
+  document.body.classList.toggle('modo-cores', estado.modo === 'cores');
+  for (let v = 0; v < 81; v++) {
+    const el = celulas[v]; const cor = estado.grade[v]; const o = estado.origem[v];
+    let cls = 'cel';
+    if (o === 'pista') cls += ' pista'; else if (o === 'algoritmo') cls += ' alg'; else if (o === 'manual') cls += ' man';
+    if (viz?.has(v)) cls += ' viz';
+    if (v === estado.sel) cls += ' sel';
+    if (v === estado.atual) cls += ' atual';
+    if (v === estado.beco) cls += ' beco';
+    if (conf?.has(v)) cls += ' conf';
+    if (dif?.has(v)) cls += ' dif';
+    if (el.className !== cls) el.className = cls;
+    if (cor) {
+      el.dataset.cor = cor; el.style.setProperty('--cc', `var(--c${cor})`); el.style.setProperty('--tc', `var(--t${cor})`);
+      el.textContent = cor;
+    } else {
+      delete el.dataset.cor; el.textContent = '';
+      if (sats) { const s = document.createElement('span'); s.className = 'sat'; s.textContent = sats[v]; el.appendChild(s); }
+    }
+    const [l, c] = linhaCol(v);
+    el.setAttribute('aria-label', `Linha ${l + 1}, coluna ${c + 1}: ${cor ? `cor ${cor}` : 'vazia'}${o === 'pista' ? ', pista' : ''}`);
+  }
+  if (estado.aba === 'grafo') renderGrafo();
+}
+
+function infoVertice() {
+  const v = estado.sel;
+  if (v === null) { $('info-vert').textContent = 'Toque numa célula para ver os 20 vizinhos dela.'; return; }
+  const cor = estado.grade[v]; const sat = saturacoes(estado.grade)[v]; const pista = estado.origem[v] === 'pista';
+  $('info-vert').textContent = cor
+    ? `Célula ${nomeCel(v)}: cor ${cor}${pista ? ' (pista)' : ''}. Seus 20 vizinhos estão destacados, e nenhum pode ter a cor ${cor}.`
+    : `Célula ${nomeCel(v)}: sem cor. Saturação ${sat}: os vizinhos já usam ${sat} cores, então ${9 - sat === 1 ? 'resta 1 candidato' : `restam ${9 - sat} candidatos`}.`;
+}
+
+// =====================================================================
+//  Grafo em SVG
+// =====================================================================
+const NS = 'http://www.w3.org/2000/svg';
+const PASSO = 60, FOLGA = 24, MARGEM = 34, RAIO = 17;
+const posicao = (v) => { const [l, c] = linhaCol(v); return [MARGEM + c * PASSO + Math.floor(c / 3) * FOLGA, MARGEM + l * PASSO + Math.floor(l / 3) * FOLGA]; };
+const svg = $('grafo');
+const LADO = MARGEM * 2 + 8 * PASSO + 2 * FOLGA;
+svg.setAttribute('viewBox', `0 0 ${LADO} ${LADO}`);
+const caminhosDoVertice = Array.from({ length: 81 }, () => []);
+const nosSvg = [];
+{
+  const blocos = document.createElementNS(NS, 'g'); blocos.setAttribute('class', 'blocos');
+  for (let b = 0; b < 9; b++) {
+    const [x, y] = posicao(Math.floor(b / 3) * 27 + (b % 3) * 3);
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', x - RAIO - 7); r.setAttribute('y', y - RAIO - 7);
+    r.setAttribute('width', 2 * PASSO + 2 * RAIO + 14); r.setAttribute('height', 2 * PASSO + 2 * RAIO + 14); r.setAttribute('rx', 14);
+    blocos.appendChild(r);
+  }
+  const gA = document.createElementNS(NS, 'g'); gA.setAttribute('class', 'ar');
+  for (const { u, v, tipo } of ARESTAS) {
+    const [x1, y1] = posicao(u); const [x2, y2] = posicao(v);
+    const cx = (x1 + x2) / 2 - (y2 - y1) * 0.16; const cy = (y1 + y2) / 2 + (x2 - x1) * 0.16;
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', `M${x1} ${y1}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`);
+    p.setAttribute('class', `t-${tipo}`);
+    gA.appendChild(p); caminhosDoVertice[u].push(p); caminhosDoVertice[v].push(p);
+  }
+  const gN = document.createElementNS(NS, 'g');
+  for (let v = 0; v < 81; v++) {
+    const [x, y] = posicao(v);
+    const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'no'); g.dataset.v = v;
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', RAIO);
+    const t = document.createElementNS(NS, 'text'); t.setAttribute('x', x); t.setAttribute('y', y);
+    const titulo = document.createElementNS(NS, 'title');
+    g.append(titulo, c, t); gN.appendChild(g); nosSvg.push({ g, c, t, titulo });
+  }
+  svg.append(blocos, gA, gN);
+}
+let selGrafo = -1;
+function renderGrafo() {
+  const sats = saturacoes(estado.grade);
+  const foco = estado.sel ?? estado.atual;
+  const viz = foco !== null ? new Set(VIZINHOS[foco]) : null;
+  for (let v = 0; v < 81; v++) {
+    const n = nosSvg[v]; const cor = estado.grade[v]; const o = estado.origem[v];
+    n.c.style.fill = cor ? `var(--c${cor})` : '';
+    n.t.style.fill = cor ? `var(--t${cor})` : '';
+    n.t.textContent = cor || '';
+    let cls = 'no';
+    if (o === 'pista') cls += ' pista';
+    if (v === estado.sel) cls += ' sel';
+    if (v === estado.atual) cls += ' atual';
+    if (viz?.has(v)) cls += ' viz';
+    n.g.setAttribute('class', cls);
+    const [l, c] = linhaCol(v);
+    n.titulo.textContent = `Célula (linha ${l + 1}, coluna ${c + 1}). ${cor ? `Cor ${cor}${o === 'pista' ? ', pista' : ''}` : 'Sem cor'}. Grau 20, saturação ${sats[v]}.`;
+  }
+  const alvo = foco ?? -1;
+  if (alvo !== selGrafo) {
+    if (selGrafo >= 0) for (const p of caminhosDoVertice[selGrafo]) p.classList.remove('on');
+    if (alvo >= 0) for (const p of caminhosDoVertice[alvo]) p.classList.add('on');
+    selGrafo = alvo;
+  }
+}
+svg.addEventListener('click', (e) => {
+  const g = e.target.closest('.no');
+  if (!g) return;
+  const v = Number(g.dataset.v);
+  estado.sel = estado.sel === v ? null : v;
+  som('clique'); infoVertice(); render();
+});
+
+// =====================================================================
+//  Mostrador
+// =====================================================================
+function selo(val) {
+  const el = $('m-selo');
+  if (!val) { el.textContent = ''; el.className = 'selo'; return; }
+  el.className = `selo ${val.valida ? 'ok' : 'mal'}`;
+  el.textContent = val.valida ? `✓ Coloração própria: 81 vértices coloridos, ${fmt(val.arestas)} arestas verificadas, pistas intactas.` : `Não é uma coloração própria: ${val.problemas} problema(s).`;
+}
+function limparMetricas() {
+  for (const id of ['m-tempo', 'm-tent', 'm-retro', 'm-rein']) $(id).textContent = '–';
+  $('m-det').textContent = 'Medido no navegador, sem contar o desenho da tela.';
+  selo(null);
+}
+function mostrarMetricas(m) {
+  const r = m.resultado;
+  $('m-tempo').textContent = fmtMs(m.mediaMs); $('m-tent').textContent = fmt(r.tentativas);
+  $('m-retro').textContent = fmt(r.retrocessos); $('m-rein').textContent = fmt(r.reinicios);
+  $('m-det').textContent = (m.execucoes > 1 ? `Média de ${fmt(m.execucoes)} execuções (${fmtMs(m.totalMs)} no total)` : 'Uma execução') + ', sem contar o desenho da tela.';
+}
+function msg(texto, tipo = '') { const el = $('msg-extra'); el.textContent = texto; el.className = `msg${tipo ? ` ${tipo}` : ''}`; }
+
+// =====================================================================
+//  Gerar, resolver, limpar
+// =====================================================================
+function lerPistas() {
+  const n = Math.round(Number($('pistas').value));
+  const k = Number.isFinite(n) ? Math.min(81, Math.max(17, n)) : 30;
+  $('pistas').value = k; $('pistas-faixa').value = k;
+  return k;
+}
+function resetarExtras() {
+  pararAnimacao(); sairManual();
+  estado.unicidade = null; $('trocar-sol').hidden = true; msg('');
+}
+function carregar(tabuleiro, info) {
+  resetarExtras();
+  estado.pistas = [...tabuleiro]; estado.grade = [...tabuleiro]; estado.origem = origemDasPistas(tabuleiro); estado.sel = null;
+  limparMetricas(); infoVertice(); limparComparacao();
+  const k = tabuleiro.filter((x) => x).length;
+  $('info-tab').textContent = `${info} ${k} pistas e ${81 - k} vértices para colorir.`;
+  render();
+}
+function gerar() {
+  const k = lerPistas();
+  carregar(gerarTabuleiro(k), 'Tabuleiro novo, com pistas sorteadas.');
+  registrar(`Tabuleiro gerado com ${k} pistas.`); som('clique');
+}
+function exemplo() {
+  carregar(EXEMPLO, 'Exemplo da Figura 1 do enunciado.');
+  registrar('Exemplo do enunciado carregado (30 pistas).'); som('clique');
+}
+function aplicarSolucao(sol) {
+  estado.grade = [...sol]; estado.origem = estado.pistas.map((x) => (x ? 'pista' : 'algoritmo'));
+  infoVertice(); render();
+}
+function resolver() {
+  resetarExtras();
+  const m = medirTempo(() => resolverDSatur(estado.pistas));
+  const r = m.resultado;
+  mostrarMetricas(m);
+  if (!r.completo) { selo({ valida: false, problemas: 1 }); registrar(r.contraditorio ? 'As pistas já se contradizem.' : 'O algoritmo não encontrou solução.', 'mal'); som('erro'); return; }
+  aplicarSolucao(r.solucao);
+  const val = validar(r.solucao, estado.pistas);
+  selo(val); som('fim');
+  registrar(`Resolvido em ${fmtMs(m.mediaMs)}: ${fmt(r.tentativas)} tentativas, ${fmt(r.retrocessos)} retrocessos${r.reinicios ? `, ${r.reinicios} reinício(s)` : ''}.`, 'ok');
+}
+function limpar() {
+  resetarExtras();
+  estado.grade = [...estado.pistas]; estado.origem = origemDasPistas(estado.pistas);
+  limparMetricas(); infoVertice(); render();
+}
+
+// =====================================================================
+//  Player da coloração
+// =====================================================================
+const ICONE_TOCAR = '<path d="M7 4v16l13-8z"/>';
+const ICONE_PAUSAR = '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>';
+function resetarPlayer() {
+  $('p-linha').max = 0; $('p-linha').value = 0;
+  $('p-cont').textContent = 'Toque no botão redondo para ver o DSatur colorir o grafo, passo a passo.';
+  atualizarControles();
+}
+function pararAnimacao() {
+  if (!estado.anim) return;
+  estado.anim.rodando = false; estado.anim = null; estado.atual = null; estado.beco = null;
+  resetarPlayer();
+}
+function prepararAnimacao() {
+  resetarExtras();
+  const m = medirTempo(() => resolverDSatur(estado.pistas));
+  const r = resolverDSatur(estado.pistas, true, true);
+  mostrarMetricas(m); selo(null);
+  estado.grade = [...estado.pistas]; estado.origem = origemDasPistas(estado.pistas); estado.sel = null; infoVertice();
+  estado.anim = { passos: r.passos, total: r.passos.length, cortados: r.passosCortados, final: r.solucao, completo: r.completo, i: 0, rodando: false, sobra: 0, t: null, tent: 0, retro: 0, rein: 0 };
+  $('p-linha').max = estado.anim.total;
+  $('p-narr').textContent = 'Começando pelas células mais restritas.';
+  registrar(`Animação preparada: ${fmt(estado.anim.total)} passos.`);
+  renderAnimacao();
+}
+function aplicarPasso(narrar) {
+  const a = estado.anim; const p = a.passos[a.i++];
+  let texto = '';
+  if (p.tipo === 'escolher') {
+    estado.atual = p.v; estado.beco = null;
+    if (narrar) texto = `Escolhe ${nomeCel(p.v)}: saturação ${p.saturacao}, a maior entre as vazias. Os vizinhos já usam ${p.saturacao} cores e ${listaCores(p.candidatos)}.`;
+  } else if (p.tipo === 'atribuir') {
+    estado.grade[p.v] = p.cor; estado.origem[p.v] = 'algoritmo'; a.tent++;
+    if (narrar) { texto = `Pinta ${nomeCel(p.v)} com a cor ${p.cor}.`; som('nota', p.cor); }
+  } else if (p.tipo === 'beco') {
+    estado.beco = p.v;
+    if (narrar) { texto = `Beco sem saída: ${nomeCel(p.v)} não tem nenhuma cor livre. O algoritmo volta atrás.`; som('beco'); }
+  } else if (p.tipo === 'desfazer') {
+    estado.grade[p.v] = 0; estado.origem[p.v] = ''; a.retro++;
+    if (narrar) { texto = `Desfaz a cor ${p.cor} de ${nomeCel(p.v)} e tenta a próxima opção.`; som('desfazer'); }
+  } else if (p.tipo === 'reiniciar') {
+    estado.grade = [...estado.pistas]; estado.origem = origemDasPistas(estado.pistas); estado.atual = null; estado.beco = null; a.rein++;
+    if (narrar) { texto = `Reinício ${a.rein}: a rodada anterior passou do limite sem terminar. Recomeça das pistas com outro desempate e um limite de ${fmt(p.limite)} tentativas.`; som('reinicio'); }
+  }
+  if (narrar) $('p-narr').textContent = texto;
+}
+function terminarAnimacao(silencioso = false) {
+  const a = estado.anim;
+  if (a.cortados) aplicarSolucao(a.final);
+  estado.atual = null; estado.beco = null; a.rodando = false;
+  $('p-narr').textContent = !a.completo ? 'O algoritmo não encontrou solução.' : a.cortados ? `A gravação parou em ${fmt(a.total)} passos; o resultado final foi aplicado direto.` : 'Pronto: todos os vértices coloridos, sem dois vizinhos com a mesma cor.';
+  if (a.completo) selo(validar(estado.grade, estado.pistas));
+  if (!silencioso) { som('fim'); registrar(`Animação concluída: ${fmt(a.tent)} tentativas, ${fmt(a.retro)} retrocessos.`, 'ok'); }
+}
+function irPara(i) {
+  const a = estado.anim; if (!a) return;
+  a.rodando = false;
+  const alvo = Math.max(0, Math.min(a.total, i));
+  estado.grade = [...estado.pistas]; estado.origem = origemDasPistas(estado.pistas); estado.atual = null; estado.beco = null;
+  Object.assign(a, { i: 0, tent: 0, retro: 0, rein: 0 }); selo(null);
+  const antes = somLigado; somLigado = false;
+  while (a.i < alvo) aplicarPasso(a.i === alvo - 1);
+  somLigado = antes;
+  if (alvo === 0) $('p-narr').textContent = 'Começando pelas células mais restritas.';
+  if (alvo === a.total) terminarAnimacao(true);
+  renderAnimacao();
+}
+function renderAnimacao() {
+  const a = estado.anim; if (!a) return;
+  $('p-linha').value = a.i;
+  $('p-cont').textContent = `Passo ${fmt(a.i)} de ${fmt(a.total)}. Tentativas: ${fmt(a.tent)}. Retrocessos: ${fmt(a.retro)}.${a.rein ? ` Reinícios: ${fmt(a.rein)}.` : ''}`;
+  atualizarControles(); render();
+}
+function atualizarControles() {
+  const a = estado.anim; const rodando = Boolean(a?.rodando);
+  $('p-icone').innerHTML = rodando ? ICONE_PAUSAR : ICONE_TOCAR;
+  $('p-tocar').setAttribute('aria-label', rodando ? 'Pausar' : 'Tocar a animação');
+  $('p-ini').disabled = !a || a.i === 0; $('p-volta').disabled = !a || a.i === 0;
+  $('p-avanca').disabled = !a || a.i >= a.total; $('p-fim').disabled = !a || a.i >= a.total;
+  $('p-linha').disabled = !a;
+  ocupado(rodando ? 'Animando' : '');
+}
+function quadro(t) {
+  const a = estado.anim; if (!a || !a.rodando) return;
+  if (a.t === null) a.t = t;
+  a.sobra += ((t - a.t) * VELOCIDADES[$('p-vel').value]) / 1000; a.t = t;
+  let n = Math.floor(a.sobra); a.sobra -= n;
+  if (a.i === 0 && n === 0) n = 1;
+  while (n-- > 0 && a.i < a.total) aplicarPasso(n === 0 || a.i === a.total - 1);
+  if (a.i >= a.total) terminarAnimacao();
+  renderAnimacao();
+  if (a.rodando) requestAnimationFrame(quadro);
+}
+function tocar() {
+  if (!estado.anim) prepararAnimacao();
+  const a = estado.anim;
+  if (a.i >= a.total) irPara(0);
+  a.rodando = true; a.t = null; a.sobra = 0;
+  atualizarControles(); requestAnimationFrame(quadro);
+}
+function pausar() { if (estado.anim) estado.anim.rodando = false; atualizarControles(); }
+function alternarAnimacao() { if (estado.anim?.rodando) pausar(); else tocar(); }
+function avancar() {
+  const a = estado.anim; if (!a || a.i >= a.total) return;
+  a.rodando = false; aplicarPasso(true);
+  if (a.i >= a.total) terminarAnimacao();
+  renderAnimacao();
+}
+
+// =====================================================================
+//  Unicidade
+// =====================================================================
+function verificarUnicidade() {
+  resetarExtras();
+  const t0 = performance.now(); const r = contarSolucoes(estado.pistas); const dt = performance.now() - t0;
+  if (r.excedeuLimite) { msg('Não deu para concluir: a busca passou do limite de 5 milhões de tentativas.', 'mal'); return; }
+  if (r.quantidade === 0) { msg('Este tabuleiro não tem solução.', 'mal'); som('erro'); return; }
+  aplicarSolucao(r.solucoes[0]);
+  if (r.quantidade === 1) {
+    msg(`Solução única. A busca percorreu todas as alternativas e só encontrou esta coloração (${fmt(r.tentativas)} tentativas, ${fmtMs(dt)}).`, 'ok');
+    registrar('Unicidade: solução única.', 'ok'); som('fim'); return;
+  }
+  estado.unicidade = { solucoes: r.solucoes, diferencas: r.diferencas };
+  $('trocar-sol').hidden = false; marcarSolucao(0);
+  msg(`Pelo menos 2 soluções. As ${r.diferencas.length} células tracejadas mudam de uma solução para a outra.`);
+  registrar(`Unicidade: pelo menos 2 soluções (${r.diferencas.length} células diferem).`);
+}
+function marcarSolucao(i) {
+  const u = estado.unicidade; if (!u) return;
+  for (const b of document.querySelectorAll('[data-sol]')) b.setAttribute('aria-pressed', String(Number(b.dataset.sol) === i));
+  estado.grade = [...u.solucoes[i]]; render();
+}
+
+// =====================================================================
+//  Resolver à mão
+// =====================================================================
+function entrarManual() {
+  pararAnimacao(); estado.unicidade = null; $('trocar-sol').hidden = true;
+  estado.manual = true; estado.grade = [...estado.pistas]; estado.origem = origemDasPistas(estado.pistas);
+  const primeira = estado.pistas.findIndex((x) => x === 0); estado.sel = primeira >= 0 ? primeira : null;
+  limparMetricas();
+  $('manual').setAttribute('aria-pressed', 'true'); $('teclado').hidden = false; $('player').hidden = true; $('acoes-manual').hidden = false;
+  msg('Toque numa célula vazia e escolha um número. Vizinhos com a mesma cor ficam em vermelho.');
+  mudarAba('tabuleiro'); infoVertice(); render();
+}
+function sairManual() {
+  if (!estado.manual) return;
+  estado.manual = false;
+  $('manual').setAttribute('aria-pressed', 'false'); $('teclado').hidden = true; $('player').hidden = false; $('acoes-manual').hidden = true;
+}
+function digitar(n) {
+  const v = estado.sel;
+  if (!estado.manual || v === null || estado.origem[v] === 'pista') return;
+  estado.grade[v] = n; estado.origem[v] = n ? 'manual' : '';
+  if (n) { if (conflitos(estado.grade).has(v)) som('erro'); else som('nota', n); }
+  infoVertice(); render();
+  if (estado.grade.every((x) => x !== 0)) verificarManual();
+}
+function verificarManual() {
+  const val = validar(estado.grade, estado.pistas);
+  if (val.valida) { msg('Coloração própria: nenhuma das 810 arestas liga duas células da mesma cor.', 'ok'); registrar('Resolvido à mão!', 'ok'); som('fim'); return; }
+  const vazias = estado.grade.filter((x) => x === 0).length; const conf = conflitos(estado.grade).size;
+  const partes = [];
+  if (vazias) partes.push(vazias === 1 ? 'falta 1 célula' : `faltam ${vazias} células`);
+  if (conf) partes.push(`${conf} células estão em conflito com um vizinho`);
+  msg(`Ainda não: ${partes.join(' e ')}.`, 'mal');
+}
+
+// =====================================================================
+//  Comparação
+// =====================================================================
+const ALGORITMOS = [
+  { nome: 'DSatur com reinícios', f: (t) => resolverDSatur(t) },
+  { nome: 'DSatur sem reinícios', f: (t) => resolverDSatur(t, false) },
+  { nome: 'Guloso (Welsh–Powell)', f: (t) => resolverGuloso(t) },
+  { nome: 'Backtracking simples', f: (t) => resolverBacktrackingSimples(t) },
+];
+const descrever = (r) => (r.completo ? 'Completo' : r.excedeuLimite ? 'Passou do limite' : r.semCor ? `Parou com ${r.semCor} sem cor` : 'Sem solução');
+function limparComparacao() {
+  $('comp-tab').hidden = true; $('comp-barras').innerHTML = '';
+  $('comp-resumo').textContent = 'Roda o DSatur (com e sem reinícios), o guloso (Welsh–Powell) e o backtracking simples nas mesmas pistas.';
+}
+function barras(titulo, itens, formatar) {
+  const max = Math.max(...itens.map((i) => i.valor), 1);
+  const esc = (x) => (Math.log10(x + 1) / Math.log10(max + 1)) * 100;
+  return `<p class="nota" style="margin:6px 0 0">${titulo}</p>` + itens.map((i, k) => `<div class="barra"><span>${i.nome}</span><div class="tr"><span style="width:${Math.max(esc(i.valor), 1.5)}%;${k ? 'background:var(--muted)' : ''}"></span></div><b>${formatar(i.valor)}</b></div>`).join('');
+}
+function comparar() {
+  const b = $('comparar'); b.disabled = true; b.textContent = 'Calculando…'; ocupado('Calculando');
+  setTimeout(() => {
+    const linhas = ALGORITMOS.map((a) => { const m = medirTempo(() => a.f(estado.pistas)); return { nome: a.nome, m, r: m.resultado }; });
+    $('comp-tab').querySelector('tbody').innerHTML = linhas.map(({ nome, m, r }) => `<tr><td>${nome}</td><td>${descrever(r)}</td><td class="n">${fmtMs(m.mediaMs)}</td><td class="n">${fmt(r.tentativas)}</td><td class="n">${fmt(r.retrocessos)}</td></tr>`).join('');
+    $('comp-tab').hidden = false;
+    $('comp-barras').innerHTML = barras('Tentativas (escala logarítmica)', linhas.map((l) => ({ nome: l.nome, valor: l.r.tentativas })), fmt) + barras('Tempo médio (escala logarítmica)', linhas.map((l) => ({ nome: l.nome, valor: l.m.mediaMs * 1000 })), (x) => fmtMs(x / 1000));
+    const [ds, dsSem, gu, bt] = linhas; const frases = [];
+    if (dsSem.r.tentativas > ds.r.tentativas * 1.5) frases.push(`Sem reinícios, o DSatur precisou de ${fmt(dsSem.r.tentativas)} tentativas; com reinícios, ${fmt(ds.r.tentativas)}.`);
+    if (ds.r.completo && bt.r.completo && ds.r.tentativas > 0) { const x = bt.r.tentativas / ds.r.tentativas; frases.push(`O backtracking simples fez ${fmt(bt.r.tentativas)} tentativas, ${x >= 1.05 ? `${x.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vezes as do DSatur` : 'quase o mesmo que o DSatur'}.`); }
+    if (!gu.r.completo && gu.r.semCor) frases.push(`O guloso deixou ${gu.r.semCor} células sem cor, porque nunca volta atrás.`);
+    if (gu.r.completo) frases.push('Aqui o guloso completou sem voltar atrás, o que só acontece em tabuleiros fáceis.');
+    $('comp-resumo').textContent = frases.join(' ') || 'Comparação concluída.';
+    registrar('Comparação dos 4 algoritmos concluída.');
+    b.disabled = false; b.textContent = 'Comparar neste tabuleiro'; ocupado('');
+  }, 30);
+}
+function preencherLotePython() {
+  $('lote-nota').textContent = `Resultados gravados pelo sudoku_grafos.py: ${DADOS.comparacao[0]?.algoritmos[0]?.tabuleiros ?? 0} tabuleiros por quantidade de pistas, com limite de ${fmt(DADOS.limite_comparacao)} tentativas por algoritmo. Cada solução foi conferida pelas arestas e pelas regras do Sudoku.`;
+  $('lote-tab').querySelector('tbody').innerHTML = DADOS.comparacao.map((l) => l.algoritmos.map((a, i) => `<tr><td>${i === 0 ? l.pistas : ''}</td><td>${a.nome}</td><td class="n">${a.completos} de ${a.tabuleiros}</td><td class="n">${fmt(a.mediana_tentativas)}</td><td class="n">${fmt(a.max_tentativas)}</td></tr>`).join('')).join('');
+  const c = DADOS.cauda;
+  $('cauda-nota').textContent = `Cauda pesada (${c.tabuleiros} tabuleiros de 17 pistas, no Python): sem reinícios, mediana de ${fmt(c.sem_reinicios.mediana)} tentativas e pior caso de ${fmt(c.sem_reinicios.maximo)}; com reinícios, mediana de ${fmt(c.com_reinicios.mediana)} e pior caso de ${fmt(c.com_reinicios.maximo)}.`;
+}
+
+// =====================================================================
+//  Conferência: o JavaScript refaz os casos do Python
+// =====================================================================
+function conferirComPython() {
+  const itens = []; let iguais = 0;
+  for (const caso of DADOS.casos) {
+    const tab = gerarTabuleiro(caso.pistas, criarAleatorio(caso.semente));
+    const r = resolverDSatur(tab); const sem = resolverDSatur(tab, false); const gu = resolverGuloso(tab);
+    const ok = tab.join('') === caso.tabuleiro && r.solucao.join('') === caso.solucao && r.tentativas === caso.tentativas && r.retrocessos === caso.retrocessos && r.reinicios === caso.reinicios && sem.tentativas === caso.tentativas_sem_reinicios && gu.semCor === caso.guloso_sem_cor && validar(r.solucao, tab).valida;
+    if (ok) iguais++;
+    itens.push({ ok, texto: `semente ${caso.semente}, ${caso.pistas} pistas`, num: `${fmt(r.tentativas)} / ${fmt(sem.tentativas)}` });
+  }
+  const ex = resolverDSatur(EXEMPLO);
+  const okEx = ex.solucao.join('') === DADOS.exemplo.solucao && ex.tentativas === DADOS.exemplo.tentativas;
+  if (okEx) iguais++;
+  itens.unshift({ ok: okEx, texto: 'exemplo do enunciado', num: `${fmt(ex.tentativas)}` });
+  const total = itens.length;
+  $('casos').innerHTML = '';
+  for (const it of itens) {
+    const li = document.createElement('li'); if (!it.ok) li.className = 'mal';
+    const b = document.createElement('b'); b.textContent = it.ok ? '✓' : '✗';
+    const s = document.createElement('span'); s.textContent = it.texto;
+    const n = document.createElement('span'); n.textContent = it.num;
+    li.append(b, s, n); $('casos').appendChild(li);
+  }
+  $('conf-nota').textContent = 'Para cada caso, o JavaScript gera o mesmo tabuleiro pela semente, resolve e compara a solução e as tentativas (com / sem reinícios) com o que o Python gravou.';
+  $('selo-py-txt').textContent = `${iguais} de ${total} ${iguais === total ? '✓' : '✗'}`;
+  $('selo-py').classList.toggle('mal', iguais !== total);
+  registrar(`Conferência com o Python: ${iguais} de ${total} casos idênticos.`, iguais === total ? 'ok' : 'mal');
+}
+
+// =====================================================================
+//  Abas e eventos
+// =====================================================================
+function mudarAba(nome) {
+  estado.aba = nome;
+  for (const b of document.querySelectorAll('[data-aba]')) b.setAttribute('aria-selected', String(b.dataset.aba === nome));
+  for (const p of ['tabuleiro', 'grafo', 'comparacao', 'sobre']) $(`v-${p}`).hidden = p !== nome;
+  if (nome === 'grafo') renderGrafo();
+}
+for (const b of document.querySelectorAll('[data-aba]')) b.addEventListener('click', () => mudarAba(b.dataset.aba));
+function definirModo(modo) {
+  estado.modo = modo;
+  for (const o of document.querySelectorAll('[data-modo]')) o.setAttribute('aria-pressed', String(o.dataset.modo === modo));
+  render();
+}
+for (const b of document.querySelectorAll('[data-modo]')) b.addEventListener('click', () => definirModo(b.dataset.modo));
+for (const b of document.querySelectorAll('[data-sol]')) b.addEventListener('click', () => marcarSolucao(Number(b.dataset.sol)));
+function alternarSom() {
+  somLigado = !somLigado; $('bt-som').setAttribute('aria-pressed', String(somLigado));
+  if (somLigado) som('clique');
+  registrar(somLigado ? 'Som ligado.' : 'Som desligado.');
+}
+function alternarSaturacao() { estado.verSat = !estado.verSat; $('ver-sat').checked = estado.verSat; render(); }
+function alternarManual() { if (estado.manual) { sairManual(); msg(''); render(); } else entrarManual(); }
+
+$('pistas-faixa').addEventListener('input', (e) => { $('pistas').value = e.target.value; });
+$('pistas').addEventListener('change', lerPistas);
+$('menos').addEventListener('click', () => { $('pistas').value = lerPistas() - 1; lerPistas(); });
+$('mais').addEventListener('click', () => { $('pistas').value = lerPistas() + 1; lerPistas(); });
+$('gerar').addEventListener('click', gerar);
+$('exemplo').addEventListener('click', exemplo);
+$('resolver').addEventListener('click', resolver);
+$('animar').addEventListener('click', () => { pararAnimacao(); tocar(); });
+$('limpar').addEventListener('click', limpar);
+$('unicidade').addEventListener('click', verificarUnicidade);
+$('manual').addEventListener('click', alternarManual);
+$('verificar').addEventListener('click', verificarManual);
+$('comparar').addEventListener('click', comparar);
+$('bt-som').addEventListener('click', alternarSom);
+$('ver-sat').addEventListener('change', (e) => { estado.verSat = e.target.checked; render(); });
+$('so-sel').addEventListener('change', (e) => svg.classList.toggle('so', e.target.checked));
+$('p-tocar').addEventListener('click', alternarAnimacao);
+$('p-ini').addEventListener('click', () => irPara(0));
+$('p-volta').addEventListener('click', () => estado.anim && irPara(estado.anim.i - 1));
+$('p-avanca').addEventListener('click', avancar);
+$('p-fim').addEventListener('click', () => estado.anim && irPara(estado.anim.total));
+$('p-linha').addEventListener('input', (e) => irPara(Number(e.target.value)));
+elTab.addEventListener('click', (e) => {
+  const cel = e.target.closest('.cel'); if (!cel) return;
+  const v = Number(cel.dataset.v);
+  estado.sel = estado.sel === v && !estado.manual ? null : v;
+  infoVertice(); render();
+});
+$('teclado').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (b) digitar(Number(b.dataset.n)); });
+
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select, textarea')) return;
+  const k = e.key;
+  if (estado.manual && estado.aba === 'tabuleiro') {
+    if (/^[1-9]$/.test(k)) { digitar(Number(k)); return; }
+    if (['Backspace', 'Delete', '0'].includes(k)) { digitar(0); return; }
+    const mov = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[k];
+    if (mov && estado.sel !== null) {
+      e.preventDefault(); const nv = estado.sel + mov;
+      if (nv >= 0 && nv < 81) { estado.sel = nv; celulas[nv].focus(); infoVertice(); render(); }
+      return;
+    }
+  }
+  const tecla = k.length === 1 ? k.toLowerCase() : k;
+  if (tecla === ' ' && !e.target.matches('button')) { e.preventDefault(); mudarAba('tabuleiro'); alternarAnimacao(); }
+  else if (tecla === 'Enter' && !e.target.matches('button')) { e.preventDefault(); resolver(); }
+  else if (tecla === 'ArrowRight' && estado.anim) { e.preventDefault(); avancar(); }
+  else if (tecla === 'ArrowLeft' && estado.anim) { e.preventDefault(); irPara(estado.anim.i - 1); }
+  else if (tecla === 'g') gerar();
+  else if (tecla === 'e') exemplo();
+  else if (tecla === 'l') limpar();
+  else if (tecla === 'u') verificarUnicidade();
+  else if (tecla === 'd') alternarManual();
+  else if (tecla === 'c') definirModo(estado.modo === 'cores' ? 'numeros' : 'cores');
+  else if (tecla === 's') alternarSaturacao();
+  else if (tecla === 'm') alternarSom();
+});
+
+// =====================================================================
+//  Início: exemplo do enunciado resolvido; depois, a conferência
+// =====================================================================
+somLigado = false;
+resetarPlayer();
+carregar(EXEMPLO, 'Exemplo da Figura 1 do enunciado.');
+resolver();
+somLigado = true;
+preencherLotePython();
+setTimeout(conferirComPython, 60);
+}
+</script>
+</body>
+</html>
