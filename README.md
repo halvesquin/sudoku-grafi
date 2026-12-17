@@ -75,3 +75,7 @@ HTML, CSS e JavaScript puro; SVG para o grafo; Web Audio API para os sons (não 
 ## Equipe
 
 - Heitor Alves Francisquini
+
+## Uso de IA
+Este trabalho foi desenvolvido com o apoio do Claude (Anthropic), um assistente de inteligência artificial.
+
