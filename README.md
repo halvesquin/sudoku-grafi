@@ -6,8 +6,7 @@ Atividade 4: Sudoku. O programa gera tabuleiros de Sudoku e os resolve tratando 
 
 Abra o `index.html` em qualquer navegador (Chrome, Edge, Firefox, Safari), no computador ou no celular. Não precisa instalar nada.
 
-Também dá para abrir pelo link do GitHub Pages: [https://halvesquin.github.io/sudoku-coloracaodegrafo/](https://halvesquin.github.io/sudoku-grafi/)
-
+Também dá para abrir pelo link do GitHub Pages: https://halvesquin.github.io/sudoku-grafi/
 | Etapa | O que fazer |
 |---|---|
 | 1. Gerar | Escolha de 17 a 81 pistas e toque em **Gerar**. **Exemplo** carrega o tabuleiro da Figura 1 do enunciado. |
